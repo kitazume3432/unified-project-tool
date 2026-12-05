@@ -1,0 +1,2552 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>設計PJ管理ツール | SEKI DESIGN ARCHITECT</title>
+<style>
+  :root{
+    --cream:#F7F3EA;
+    --cream-dark:#EDE6D5;
+    --wood:#AD8A5C;
+    --wood-light:#D9C4A3;
+    --wood-dark:#8C6E43;
+    --charcoal:#232323;
+    --text-muted:#726A5C;
+    --line:#DDD2BC;
+    --white:#FFFFFF;
+    --status-not-started:#B3ACA0;
+    --status-progress:#AD8A5C;
+    --status-review:#C79A3C;
+    --status-done:#6E8F6E;
+    --status-hold:#B06A56;
+    --danger:#A8503C;
+    --status-apply:#3E6E8E;
+    --status-planned:#A9A296;
+    --num-font:"SF Mono",Consolas,"Yu Gothic",monospace;
+    --radius:4px;
+  }
+  *{box-sizing:border-box;}
+  html{overflow-y:scroll;}
+  body{
+    margin:0;
+    background:var(--cream);
+    color:var(--charcoal);
+    font-family:"游ゴシック体","Yu Gothic Medium","Yu Gothic",YuGothic,sans-serif;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit;}
+  header.app-header{
+    background:var(--charcoal);
+    color:var(--cream);
+    padding:18px 24px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+    position:sticky;
+    top:0;
+    z-index:50;
+  }
+  .brand{display:flex;flex-direction:column;}
+  .brand .title{font-size:20px;font-weight:600;letter-spacing:.02em;}
+  .brand .sub{font-size:12px;color:var(--wood-light);margin-top:2px;}
+  .sync-area{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--wood-light);}
+  .sync-dot{width:8px;height:8px;border-radius:50%;background:var(--status-not-started);display:inline-block;}
+  .sync-dot.ok{background:var(--status-done);}
+  .sync-dot.pending{background:var(--status-review);}
+  .sync-dot.err{background:var(--danger);}
+  button{
+    font-family:inherit;
+    cursor:pointer;
+    border:1px solid var(--charcoal);
+    background:var(--white);
+    color:var(--charcoal);
+    padding:8px 14px;
+    border-radius:var(--radius);
+    font-size:13px;
+    transition:background .15s,color .15s;
+  }
+  button:hover{background:var(--charcoal);color:var(--cream);}
+  button.primary{background:var(--wood);border-color:var(--wood);color:var(--white);}
+  button.primary:hover{background:var(--wood-dark);}
+  button.ghost{border-color:var(--line);background:transparent;color:var(--charcoal);}
+  button.ghost:hover{background:var(--cream-dark);color:var(--charcoal);}
+  button.small{padding:4px 9px;font-size:12px;}
+  button.icon{border:none;background:transparent;padding:4px 6px;color:var(--wood-light);}
+  button.icon:hover{background:transparent;color:var(--white);}
+  .header-actions{display:flex;gap:8px;align-items:center;}
+
+  nav.tabs{
+    display:flex;
+    gap:4px;
+    padding:12px 24px 0 24px;
+    overflow-x:auto;
+    background:var(--cream-dark);
+    border-bottom:1px solid var(--line);
+  }
+  nav.tabs button.tab{
+    border:1px solid var(--line);
+    border-bottom:none;
+    background:var(--cream);
+    color:var(--text-muted);
+    border-radius:var(--radius) var(--radius) 0 0;
+    padding:9px 16px;
+    white-space:nowrap;
+    font-size:13px;
+  }
+  nav.tabs button.tab:hover{background:var(--white);color:var(--charcoal);}
+  nav.tabs button.tab.active{background:var(--white);color:var(--charcoal);font-weight:600;border-color:var(--line);position:relative;top:1px;}
+
+  main{max-width:1180px;margin:0 auto;padding:24px 24px 80px 24px;}
+
+  .banner{
+    background:var(--status-review);
+    color:var(--white);
+    padding:10px 16px;
+    border-radius:var(--radius);
+    margin-bottom:16px;
+    font-size:13px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+  }
+  .banner button{background:var(--white);color:var(--charcoal);border:none;}
+  .header-banner{
+    flex-basis:100%;
+    background:var(--status-review);
+    color:var(--white);
+    padding:8px 14px;
+    border-radius:var(--radius);
+    margin-top:8px;
+    font-size:13px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+  }
+  .header-banner button{
+    background:var(--white);color:var(--status-review);border:none;
+    padding:4px 12px;border-radius:var(--radius);cursor:pointer;font-weight:600;
+  }
+
+  .section-label{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    margin:28px 0 12px 0;
+  }
+  .section-label:first-child{margin-top:0;}
+  .section-label .num{font-size:12px;color:var(--wood-dark);font-weight:700;letter-spacing:.05em;}
+  .section-label .txt{font-size:15px;font-weight:600;color:var(--charcoal);}
+  .section-label .count{font-size:12px;color:var(--text-muted);font-family:var(--num-font);}
+
+  .empty-state{
+    border:1px dashed var(--line);
+    border-radius:var(--radius);
+    padding:36px 20px;
+    text-align:center;
+    color:var(--text-muted);
+    font-size:13px;
+    background:var(--white);
+  }
+
+  .project-card{
+    background:var(--white);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    margin-bottom:18px;
+    overflow:hidden;
+    scroll-margin-top:100px;
+  }
+  .project-card .p-head{
+    padding:14px 18px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:12px;
+    cursor:pointer;
+    background:var(--cream);
+    border-bottom:1px solid var(--line);
+  }
+  .project-card .p-head:hover{background:var(--cream-dark);}
+  .p-head .p-name{font-size:16px;font-weight:700;}
+  .tl-num{color:var(--wood-dark);font-weight:700;margin-right:2px;font-family:var(--num-font);}
+  .p-head .p-meta{font-size:12px;color:var(--text-muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:6px 12px;}
+  .badge{
+    display:inline-block;
+    font-size:11px;
+    padding:2px 8px;
+    border-radius:10px;
+    background:var(--wood-light);
+    color:var(--wood-dark);
+    font-weight:600;
+  }
+  .badge.done{background:var(--status-done);color:var(--white);}
+  .badge.late{background:var(--danger);color:var(--white);}
+  .badge.eco{background:var(--status-apply);color:var(--white);}
+  .badge.ground-yes{background:#B8602F;color:#fff;}
+  .badge.ground-no{background:#E4E0D4;color:#6B6558;}
+  .ground-chip{display:inline-block;padding:1px 8px;border-radius:9px;font-size:10px;font-weight:700;}
+  .ground-chip.yes{background:#B8602F;color:#fff;}
+  .ground-chip.no{background:#E4E0D4;color:#6B6558;}
+  .staff-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:3px;vertical-align:middle;}
+  .staff-square{display:inline-block;width:8px;height:8px;margin-right:3px;vertical-align:middle;}
+  .mark-icon{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:16px;height:16px;border-radius:50%;
+    font-size:10px;font-weight:700;color:var(--white);
+    margin-left:2px;vertical-align:middle;
+  }
+  .mark-kengaku{background:#C79A3C;}
+  .mark-photo{background:var(--status-apply);}
+  .mark-video{background:#7A5C9E;}
+  .staff-legend{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted);padding:8px 12px;background:var(--cream-dark);border-radius:var(--radius);margin-bottom:10px;}
+  .staff-legend-label{font-weight:700;color:var(--charcoal);margin-right:6px;}
+  .project-card.is-done{opacity:.8;}
+  .project-card.is-done .p-head{background:var(--cream-dark);}
+  .p-head .p-actions{display:flex;gap:6px;align-items:center;flex-shrink:0;}
+  .p-progress{
+    width:120px;height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px;
+  }
+  .p-progress > div{height:100%;background:var(--status-done);}
+
+  /* ---- ガントチャート(バーチャート) ---- */
+  .gantt-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--text-muted);margin-bottom:8px;}
+  .gantt-legend span{display:inline-flex;align-items:center;gap:5px;}
+  .gantt-legend i{width:10px;height:10px;border-radius:2px;display:inline-block;}
+  .gantt-wrap{
+    border:1px solid var(--line);border-radius:var(--radius);background:var(--white);
+    overflow:hidden;margin-bottom:8px;
+  }
+  .gantt-header-row{display:flex;}
+  .gantt-label-header{flex:0 0 190px;height:28px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--cream-dark);}
+  .gantt-month-scroll{flex:1;height:28px;overflow:hidden;border-bottom:1px solid var(--line);background:var(--cream-dark);position:relative;}
+  .gantt-month-row{position:relative;height:28px;}
+  .gantt-month-label{position:absolute;top:6px;font-size:11px;color:var(--text-muted);padding-left:4px;border-left:1px solid var(--line);height:16px;white-space:nowrap;}
+  .gantt-week-label{position:absolute;top:17px;font-size:9px;color:var(--wood-dark);padding-left:3px;white-space:nowrap;}
+  .gantt-wrap.detailed .gantt-label-header,
+  .gantt-wrap.detailed .gantt-month-scroll,
+  .gantt-wrap.detailed .gantt-month-row{height:30px;}
+
+  .gantt-body-row{display:flex;}
+  .gantt-labels{flex:0 0 190px;border-right:1px solid var(--line);overflow-y:visible;overflow-x:hidden;}
+  .gantt-wrap.tall .gantt-labels{flex-basis:740px;}
+  .gantt-wrap.tall .gantt-label-header{flex-basis:740px;}
+  .gantt-wrap.tall .gantt-label-row{font-size:11px;}
+  .label-cols{display:flex;width:100%;height:100%;align-items:center;}
+  .label-cols .lc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px;flex-shrink:0;}
+  .label-col-header{display:flex;width:100%;height:100%;align-items:center;font-size:10px;font-weight:700;color:var(--text-muted);}
+  .label-col-header .lc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px;flex-shrink:0;}
+  .gantt-label-row{
+    font-size:11.5px;padding:0 8px;display:flex;align-items:center;border-bottom:1px solid var(--cream-dark);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;
+  }
+  .gantt-label-row:hover{background:var(--cream);}
+  .gantt-scroll{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;}
+  .gantt-scroll::-webkit-scrollbar{height:0;width:0;background:transparent;}
+  .gantt-timeline{position:relative;}
+  .gantt-body{position:relative;}
+  .gantt-gridline{position:absolute;top:0;bottom:0;width:1px;background:var(--cream-dark);}
+  .gantt-gridline.weak{background:rgba(173,138,92,.12);}
+  .gantt-row-bg{position:absolute;left:0;right:0;border-bottom:1px solid var(--cream-dark);}
+  .gantt-row-bg.alt{background:rgba(35,35,35,.015);}
+  .gantt-row-bg.group{background:var(--cream-dark);}
+  .gantt-label-row.group{font-weight:700;background:var(--cream-dark);}
+  .gantt-label-row.child{padding-left:20px;}
+  .gantt-bar{position:absolute;top:4px;height:16px;border-radius:3px;opacity:.92;cursor:pointer;}
+  .gantt-milestone{position:absolute;top:6px;width:11px;height:11px;transform:translateX(-5px) rotate(45deg);border-radius:2px;cursor:pointer;}
+  .gantt-milestone.kickoff{
+    top:2px;width:0;height:0;transform:translateX(-6px);border-radius:0;
+    border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:12px solid var(--charcoal);
+    background:transparent;z-index:2;
+  }
+  .gantt-milestone.delivery{
+    top:16px;width:0;height:0;transform:translateX(-6px);border-radius:0;
+    border-left:6px solid transparent;border-right:6px solid transparent;border-top:12px solid var(--status-review);
+    background:transparent;z-index:2;
+  }
+  .gantt-today-line{position:absolute;top:0;width:2px;background:var(--danger);opacity:.55;}
+  .gantt-today-label{position:absolute;top:2px;font-size:10px;color:var(--danger);transform:translateX(2px);white-space:nowrap;}
+
+  /* 着手・完了は「月/日」のみのテキスト入力(年は内部で保持) */
+  input.date-md-input{ width:56px; text-align:left; font-family:var(--num-font); }
+  .date-cell{display:flex;align-items:center;gap:0;}
+  table.task-table td.date-td{white-space:nowrap;padding-left:6px;padding-right:6px;width:1px;}
+  .date-cell .date-md-input{width:55px !important;padding:6px 2px;font-size:11px;flex-shrink:0;box-sizing:border-box;}
+  .cal-btn{border:none;background:none;cursor:pointer;font-size:11px;padding:0;margin:0;line-height:1;flex-shrink:0;}
+  .cal-btn:hover{opacity:.7;}
+  input.date-md-input::placeholder{ color:var(--text-muted); opacity:.5; }
+  .p-body{padding:14px 18px 18px 18px;display:none;}
+  .p-body.open{display:block;}
+
+  .info-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(180px,1fr));
+    gap:10px 18px;
+    font-size:12.5px;
+    margin-bottom:16px;
+    padding-bottom:14px;
+    border-bottom:1px solid var(--line);
+  }
+  .info-grid .k{color:var(--text-muted);}
+  .info-grid .v{font-weight:600;word-break:break-all;overflow-wrap:anywhere;}
+  .info-grid .v a.value-link{color:var(--wood-dark);text-decoration:underline;}
+  .info-grid .v a.value-link:hover{color:var(--wood);}
+
+  /* ---- 金額・粗利表示 ---- */
+  .fin-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(180px,1fr));
+    gap:10px 18px;
+    font-size:12.5px;
+    margin-bottom:16px;
+    padding:12px 14px;
+    background:var(--cream-dark);
+    border-radius:var(--radius);
+  }
+  .fin-grid .k{color:var(--text-muted);}
+  .fin-grid .v{font-weight:600;font-family:var(--num-font);}
+  .rate-high{color:var(--status-done);font-weight:700;font-family:var(--num-font);}
+  .rate-mid{color:var(--wood-dark);font-weight:700;font-family:var(--num-font);}
+  .rate-low{color:var(--danger);font-weight:700;font-family:var(--num-font);}
+  .p-name .badge.period{background:var(--charcoal);color:var(--cream);}
+  .p-name .badge.office{background:var(--status-review);color:var(--white);}
+  .no-task-note{font-size:12px;color:var(--text-muted);padding:10px 0;}
+
+  /* ---- 集計タブ ---- */
+  .summary-section{margin-bottom:1.75rem;}
+  .summary-title{font-size:14px;font-weight:700;color:var(--charcoal);margin-bottom:.6rem;padding:.5rem .75rem;background:var(--cream-dark);border-radius:var(--radius);}
+  .summary-wrap{border:1px solid var(--line);border-radius:var(--radius);overflow-x:auto;margin-bottom:.5rem;background:var(--white);}
+  .summary-table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap;}
+  .summary-table th{background:var(--cream-dark);padding:7px 10px;text-align:left;font-size:11px;font-weight:700;color:var(--text-muted);border-bottom:1px solid var(--line);}
+  .summary-table th.r{text-align:right;}
+  .summary-table td{padding:7px 10px;border-bottom:1px solid var(--cream-dark);vertical-align:middle;}
+  .summary-table tr:last-child td{border-bottom:none;}
+  .summary-table tr:hover td{background:var(--cream);}
+  .summary-table td.r{text-align:right;font-family:var(--num-font);font-size:11.5px;}
+  .summary-total td{font-weight:700;background:var(--cream-dark);}
+  .summary-note{font-size:11px;color:var(--text-muted);margin-top:.25rem;}
+
+  table.task-table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:12.5px;
+  }
+  table.task-table th{
+    text-align:left;
+    font-weight:600;
+    color:var(--text-muted);
+    padding:6px 8px;
+    border-bottom:1px solid var(--line);
+    white-space:nowrap;
+  }
+  table.task-table td{
+    padding:5px 8px;
+    border-bottom:1px solid var(--cream-dark);
+    vertical-align:middle;
+  }
+  table.task-table tr.overdue td{background:#FBEDE9;}
+  table.task-table tr.overdue td:nth-child(6){color:var(--danger);font-weight:700;}
+  input.overdue-input{color:var(--danger);font-weight:700;border-color:var(--danger);}
+  .overdue-flag{color:var(--danger);font-weight:700;margin-right:4px;}
+  .done-toggle-row td{background:var(--cream-dark);color:var(--text-muted);font-size:12px;font-weight:600;padding:6px 10px;text-align:center;}
+  .done-toggle-row:hover td{background:var(--line);}
+  .drag-handle-cell{width:20px;padding:0 2px !important;text-align:center;}
+  .drag-handle{cursor:grab;color:var(--text-muted);font-size:14px;user-select:none;}
+  .drag-handle:active{cursor:grabbing;}
+  table.task-table tr.drag-over td{border-top:2px solid var(--wood-dark);}
+  .scroll-top-btn{
+    position:fixed;right:20px;bottom:24px;z-index:80;
+    width:46px;height:46px;border-radius:50%;border:none;
+    background:var(--wood);color:var(--white);font-size:18px;
+    box-shadow:0 4px 12px rgba(0,0,0,.25);cursor:pointer;
+  }
+  .scroll-top-btn:hover{background:var(--wood-dark);}
+  .subview-tabs{display:flex;gap:6px;margin:14px 0 4px 0;}
+  .sbtn{padding:6px 14px;font-size:13px;border:1px solid var(--line);border-radius:var(--radius);cursor:pointer;background:var(--white);color:var(--text-muted);}
+  .sbtn:hover{background:var(--cream-dark);}
+  .sbtn.on{background:var(--wood);color:var(--white);border-color:var(--wood);font-weight:600;}
+  .summary-table tbody tr:hover td{background:var(--cream-dark);cursor:pointer;}
+  table.task-table tr.row-notstarted{background:transparent;}
+  table.task-table tr.row-progress{background:rgba(173,138,92,.09);}
+  table.task-table tr.row-review{background:rgba(199,154,60,.12);}
+  table.task-table tr.row-hold{background:rgba(176,106,86,.09);}
+  table.task-table tr.row-done{background:rgba(110,143,110,.10);}
+  table.task-table tr.row-done input,
+  table.task-table tr.row-done select{color:var(--text-muted);}
+  table.task-table tr.row-done td:first-child input{text-decoration:line-through;}
+  table.task-table tr.row-flash{outline:2px solid var(--wood);outline-offset:-2px;}
+  table.task-table input[type=text],
+  table.task-table input[type=date],
+  table.task-table select{
+    width:100%;
+    border:1px solid transparent;
+    background:transparent;
+    font-family:inherit;
+    font-size:12.5px;
+    padding:3px 4px;
+    border-radius:3px;
+    color:var(--charcoal);
+  }
+  table.task-table input:hover,table.task-table select:hover{border-color:var(--line);background:var(--cream);}
+  table.task-table input:focus,table.task-table select:focus{border-color:var(--wood);background:var(--white);outline:none;}
+  .status-pill{
+    display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:var(--white);
+  }
+  .task-row-actions{display:flex;gap:4px;}
+  .add-task-row{margin-top:10px;}
+
+  .staff-summary{
+    display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;
+  }
+  .staff-stat{
+    background:var(--white);border:1px solid var(--line);border-radius:var(--radius);
+    padding:10px 14px;font-size:12px;min-width:120px;
+  }
+  .staff-stat .num{font-size:20px;font-weight:700;color:var(--wood-dark);}
+  .staff-task-row{
+    background:var(--white);border:1px solid var(--line);border-radius:var(--radius);
+    padding:10px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  }
+  .staff-task-row .l .proj{font-size:11px;color:var(--text-muted);}
+  .staff-task-row .l .task{font-weight:600;font-size:13.5px;}
+  .staff-task-row .r{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--text-muted);}
+  .role-card{
+    background:var(--white);border:1px solid var(--line);border-radius:var(--radius);
+    padding:10px 14px;margin-bottom:8px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;
+  }
+  .staff-group-header{
+    font-size:13px;font-weight:700;color:var(--charcoal);
+    margin:16px 0 6px 0;padding-bottom:4px;border-bottom:1px solid var(--line);
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .staff-group-header .cnt{font-size:11px;font-weight:400;color:var(--text-muted);}
+
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(35,35,35,.55);display:none;
+    align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto;z-index:100;
+  }
+  .modal-backdrop.open{display:flex;}
+  .modal{
+    background:var(--white);border-radius:var(--radius);max-width:640px;width:100%;
+    padding:24px;box-shadow:0 12px 40px rgba(0,0,0,.25);
+  }
+  .modal h2{margin:0 0 4px 0;font-size:17px;}
+  .modal .modal-sub{font-size:12px;color:var(--text-muted);margin-bottom:18px;}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;}
+  .form-grid.one{grid-template-columns:1fr;}
+  .field{display:flex;flex-direction:column;gap:4px;}
+  .field label{font-size:11.5px;color:var(--text-muted);font-weight:600;}
+  .field input,.field select{
+    padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius);font-family:inherit;font-size:13px;background:var(--cream);
+  }
+  .field input:focus,.field select:focus{outline:none;border-color:var(--wood);background:var(--white);}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;}
+  .modal-danger{margin-right:auto;}
+
+  footer.app-footer{
+    text-align:center;font-size:11px;color:var(--text-muted);padding:18px;
+  }
+  @media (max-width:640px){
+    .form-grid{grid-template-columns:1fr;}
+    table.task-table{display:block;overflow-x:auto;white-space:nowrap;}
+    header.app-header{padding:14px 16px;}
+    main{padding:16px 16px 70px 16px;}
+  }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="title">設計PJ管理ツール</div>
+    <div class="sub">SEKI DESIGN ARCHITECT / 案件横断タスク・粗利管理</div>
+  </div>
+  <div class="header-actions">
+    <div class="sync-area">
+      <span class="sync-dot" id="syncDot"></span>
+      <span id="syncLabel">未設定</span>
+    </div>
+    <button class="ghost small" id="btnPull">更新を取得</button>
+    <button class="primary small" id="btnPush">保存して同期</button>
+    <button class="icon" id="btnSettings" title="設定">⚙</button>
+  </div>
+  <div id="remoteUpdateBanner" class="header-banner" style="display:none;"></div>
+</header>
+
+<nav class="tabs" id="tabBar"></nav>
+
+<main id="mainArea"></main>
+
+<footer class="app-footer">設計PJ管理ツール — データは端末とkansan-dataリポジトリに保存されます</footer>
+
+<button id="btnScrollTop" class="scroll-top-btn" title="先頭へ戻る" style="display:none;">▲</button>
+
+<!-- 案件編集モーダル -->
+<div class="modal-backdrop" id="projectModalBackdrop">
+  <div class="modal">
+    <h2 id="projectModalTitle">案件を追加</h2>
+    <div class="modal-sub">基本情報を入力してください。タスクは追加後にカード内で編集できます。</div>
+    <div class="form-grid" id="projectForm"></div>
+    <datalist id="methodList"><option value="在来工法"><option value="SE構法"></datalist>
+    <datalist id="floorsList"><option value="平屋"><option value="2階建て"><option value="3階建て"></datalist>
+    <datalist id="designStaffList">
+      <option value="北爪俊之"><option value="星野武由"><option value="山﨑恵美">
+      <option value="関彩香"><option value="島田亜美"><option value="宮田峻誠">
+    </datalist>
+    <datalist id="constructionStaffList">
+      <option value="小林豊"><option value="高井貴信"><option value="小林克雄">
+      <option value="大塚将太"><option value="井上玲央"><option value="齋綾司">
+    </datalist>
+    <div class="modal-actions">
+      <button class="ghost modal-danger" id="btnDeleteProject" style="display:none;">この案件を削除</button>
+      <button class="ghost" id="btnCancelProject">キャンセル</button>
+      <button class="primary" id="btnSaveProject">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 設定モーダル -->
+<div class="modal-backdrop" id="settingsModalBackdrop">
+  <div class="modal">
+    <h2>設定 / データ同期</h2>
+    <div class="modal-sub">既存ツールと同じ kansan-data リポジトリへ Personal Access Token で同期します。トークンはこの端末のブラウザにのみ保存されます。</div>
+    <div class="form-grid one">
+      <div class="field"><label>GitHub Owner</label><input type="text" id="setOwner" placeholder="kitazume3432"></div>
+      <div class="field"><label>リポジトリ名</label><input type="text" id="setRepo" placeholder="kansan-data"></div>
+      <div class="field"><label>ファイルパス</label><input type="text" id="setPath" placeholder="unified-project-data.json"></div>
+      <div class="field"><label>Personal Access Token</label><input type="password" id="setToken" placeholder="github_pat_..."></div>
+    </div>
+    <div class="modal-sub" style="margin-top:18px;">データファイル(.json)から案件データを読み込み直す場合はこちら。現在のデータは上書きされます。</div>
+    <div class="form-grid one">
+      <div class="field"><label>JSONファイルからインポート</label><input type="file" id="importFile" accept="application/json"></div>
+    </div>
+    <div class="modal-sub" style="margin-top:18px;">全体工程表(スプレッドシート)の「現場監督」を、お客様名が一致する案件に反映します(スペースの有無は区別しません)。シートを「ファイル→ダウンロード→カンマ区切り形式(.csv)」で保存して選んでください。</div>
+    <div class="form-grid one">
+      <div class="field"><label>全体工程表(CSV)から現場監督を取り込む</label><input type="file" id="sheetCsvFile" accept=".csv,text/csv"></div>
+    </div>
+    <div class="form-grid one">
+      <div class="field"><label>全体工程表の公開CSVのURL(自動取り込み用・任意)</label><input type="text" id="setSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"></div>
+    </div>
+    <div class="modal-sub">URLは非公開のkansan-dataに保存され、他のスタッフにも自動で共有されます(1人が入れれば全員に反映)。</div>
+    <div class="modal-sub" id="sheetResult"></div>
+    <div class="modal-sub" style="margin-top:18px;color:#A8503C;">この端末に保存されているデータを消して、GitHub(kansan-data)から最新のデータを読み込み直します(GitHub上のデータは消えません)。表示がおかしい時にお使いください。</div>
+    <div class="form-grid one">
+      <button class="ghost modal-danger" id="btnResetLocal" type="button">この端末のデータをリセットして再読込</button>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" id="btnCancelSettings">閉じる</button>
+      <button class="primary" id="btnSaveSettings">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="salesAuthModalBackdrop">
+  <div class="modal" style="max-width:360px;">
+    <h2>売上表</h2>
+    <div class="modal-sub" id="salesAuthMsg">パスワードを入力してください</div>
+    <div class="form-grid one">
+      <div class="field"><input type="password" id="salesAuthInput" placeholder="パスワード"></div>
+    </div>
+    <div class="modal-sub" id="salesAuthErr" style="display:none;color:#A8503C;">パスワードが違います</div>
+    <div class="modal-actions">
+      <button class="ghost" id="btnCancelSalesAuth">閉じる</button>
+      <button class="primary" id="btnSalesAuthOk">ログイン</button>
+    </div>
+  </div>
+</div>
+
+<script src="sales-password.js" onerror="window.SALES_PASSWORD=window.SALES_PASSWORD||'';"></script>
+<script>
+(function(){
+"use strict";
+
+/* ===================== 定数 ===================== */
+const STORAGE_KEY = "unified-kanri-data-v1";
+const SETTINGS_KEY = "unified-kanri-settings-v1";
+const SKIP_AUTOPULL_KEY = "unified-kanri-skip-autopull";
+// 売上表を見るためのパスワード。別ファイル(sales-password.js)側で設定します。そのファイルが無い/未設定の場合は空扱い(売上表非表示)になります。
+const SALES_PASSWORD = (typeof window!=="undefined" && window.SALES_PASSWORD) || "";
+
+const SCHEMA_VERSION = 2;
+
+const DEFAULT_TASKS = [
+  "次回打合せ予定","プラン決定後打合せ予定","展開図作成",
+  "役所調査","プラン確定","平面詳細図作成","電気配線図作成","構造検討",
+  "構造チェック・修正","基礎計算","地盤調査・地盤報告書","換気図面","照明プラン",
+  "長期申請前準備（外注）","長期第三者検査機関チェック","確認申請準備",
+  "確認申請","長期行政提出","地縄","地鎮祭予約","仮設電気依頼","契約",
+  "地盤調査予約","着工日"
+];
+
+const STATUS_OPTIONS = ["未着手","進行中（0-30％）","進行中（30-70％）","進行中（70-100％）","確認待ち","完了","保留"];
+const STATUS_COLOR_DEFAULT = "var(--status-not-started)";
+function statusColor(status){
+  if(status==="完了") return "var(--status-done)";
+  if(status==="確認待ち") return "var(--status-review)";
+  if(status==="保留") return "var(--status-hold)";
+  if(status && status.indexOf("進行中")===0) return "var(--status-progress)";
+  return STATUS_COLOR_DEFAULT;
+}
+
+const ROLE_FIELDS = [
+  {key:"designStaff1",label:"設計担当１"},
+  {key:"designStaff2",label:"設計担当２"},
+  {key:"applicationStaff",label:"申請担当"},
+  {key:"constructionManageStaff",label:"施工管理担当"},
+  {key:"daiku",label:"大工"}
+];
+
+/* 粗利計算・金額表示ユーティリティ */
+function fmtYen(n){
+  n = Number(n)||0;
+  if(n===0) return "—";
+  return "¥"+n.toLocaleString("ja-JP");
+}
+function profitRate(amount, cost){
+  amount = Number(amount)||0; cost = Number(cost)||0;
+  if(amount<=0) return null;
+  return (amount-cost)/amount*100;
+}
+function rateBadgeHtml(rate){
+  if(rate===null || rate===undefined || isNaN(rate)) return "—";
+  const cls = rate>=25 ? "rate-high" : rate>=18 ? "rate-mid" : "rate-low";
+  return `<span class="${cls}">${rate.toFixed(1)}%</span>`;
+}
+
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+function escapeHtml(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+// ANDPAD案件・資料保存場所など、URLらしき値はリンクにして表示する
+function linkifyValue(v){
+  const t = (v||"").trim();
+  if(!t) return "—";
+  if(/^https?:\/\//i.test(t)){
+    return `<a href="${escapeHtml(t)}" target="_blank" rel="noopener noreferrer" class="value-link">${escapeHtml(t)}</a>`;
+  }
+  return escapeHtml(t);
+}
+
+// 「月/日」表示・パース用ヘルパー(着手・完了は年を画面に出さない)
+function monthDayDisplay(dateStr){
+  if(!dateStr) return "";
+  const parts = dateStr.split("-");
+  if(parts.length!==3) return "";
+  return `${Number(parts[1])}/${Number(parts[2])}`;
+}
+function parseMonthDayInput(text, previousFull, referenceYearSource){
+  const t = (text||"").trim();
+  if(t===""){ return ""; }
+  const m = t.match(/^(\d{1,2})[\/\-月](\d{1,2})日?$/);
+  if(!m) return null; // 不正な形式
+  const month = Number(m[1]), day = Number(m[2]);
+  if(month<1||month>12||day<1||day>31) return null;
+  let year;
+  if(previousFull){
+    year = Number(previousFull.split("-")[0]);
+  }else if(referenceYearSource){
+    year = Number(String(referenceYearSource).split("-")[0]);
+  }else{
+    year = new Date().getFullYear();
+  }
+  const mm = String(month).padStart(2,"0");
+  const dd = String(day).padStart(2,"0");
+  return `${year}-${mm}-${dd}`;
+}
+
+/* ===================== 初期データ(設計PJ管理シートより移行) ===================== */
+// お客様名・金額を公開ファイルに残さないため、初期データは空にしています(データは非公開のkansan-dataから取得)
+const INITIAL_SEED_DATA = {"schemaVersion":2,"projects":[]};
+
+/* ===================== 状態 ===================== */
+let state = {
+  schemaVersion: SCHEMA_VERSION,
+  projects: []
+};
+let remoteSha = null;       // 直近取得したリモートのsha(競合検知用)
+let activeTab = "overview"; // "overview" | "staff:<name>" | "settings"(未使用)
+let dirty = false;          // ローカル未保存(未pushする変更)あり
+let openProjectIds = new Set(); // カード開閉状態
+let completedSectionOpen = false; // 「完了した案件」セクションの開閉状態
+let timelineNumberById = {}; // 案件タイムラインの着工順番号(案件カードの表示にも流用)
+let periodSubView = "schedule"; // 期タブ内の表示切替: "schedule"(申請工程表) | "table"(売上表)
+let salesUnlocked = false; // 売上表をこのセッション内でパスワード解除済みかどうか
+let periodStaffFilter = ""; // 期タブ内の設計担当１フィルター("" = 全体)
+let periodStaffFilterPeriod = ""; // ↑がどの期に対するものか(期が変わったらリセットする)
+
+function loadSettings(){
+  try{
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  return {owner:"kitazume3432", repo:"kansan-data", path:"unified-project-data.json", token:""};
+}
+function saveSettings(s){
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+}
+let settings = loadSettings();
+
+/* ===================== ローカル保存 ===================== */
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      const parsed = JSON.parse(raw);
+      if(parsed && Array.isArray(parsed.projects)) state = parsed;
+    }else if(INITIAL_SEED_DATA && Array.isArray(INITIAL_SEED_DATA.projects) && INITIAL_SEED_DATA.projects.length){
+      // 初回起動時のみ: 設計PJ管理シートから移行した既存案件を初期データとして投入
+      state = JSON.parse(JSON.stringify(INITIAL_SEED_DATA));
+      saveLocal();
+    }
+  }catch(e){ console.error(e); }
+  // sortOrder(並び替え用)が無い古いデータには、現在の並び順を基に割り振る
+  let needsSave = false;
+  state.projects.forEach((p,i)=>{
+    if(typeof p.sortOrder !== "number"){ p.sortOrder = i; needsSave = true; }
+  });
+  if(needsSave) saveLocal();
+}
+function saveLocal(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+/* ===================== GitHub 同期 ===================== */
+function setSyncStatus(kind, label){
+  document.getElementById("syncDot").className = "sync-dot" + (kind ? " "+kind : "");
+  document.getElementById("syncLabel").textContent = label;
+}
+
+function githubConfigured(){
+  return !!(settings.owner && settings.repo && settings.path && settings.token);
+}
+
+async function githubGetFile(){
+  const url = `https://api.github.com/repos/${settings.owner}/${settings.repo}/contents/${encodeURIComponent(settings.path)}`;
+  const res = await fetch(url, {
+    headers:{
+      "Authorization":"Bearer "+settings.token,
+      "Accept":"application/vnd.github+json"
+    }
+  });
+  if(res.status === 404){ return {exists:false, sha:null, data:null}; }
+  if(!res.ok){ throw new Error("GET failed: "+res.status); }
+  const json = await res.json();
+  const content = decodeURIComponent(escape(atob(json.content.replace(/\n/g,""))));
+  let data = null;
+  try{ data = JSON.parse(content); }catch(e){ data = null; }
+  return {exists:true, sha:json.sha, data};
+}
+
+async function githubPutFile(dataObj, sha){
+  const url = `https://api.github.com/repos/${settings.owner}/${settings.repo}/contents/${encodeURIComponent(settings.path)}`;
+  const body = {
+    message: "工程管理ツール更新 "+new Date().toLocaleString("ja-JP"),
+    content: btoa(unescape(encodeURIComponent(JSON.stringify(dataObj, null, 2)))),
+  };
+  if(sha) body.sha = sha;
+  const res = await fetch(url, {
+    method:"PUT",
+    headers:{
+      "Authorization":"Bearer "+settings.token,
+      "Accept":"application/vnd.github+json",
+      "Content-Type":"application/json"
+    },
+    body: JSON.stringify(body)
+  });
+  if(!res.ok){
+    const t = await res.text();
+    throw new Error("PUT failed: "+res.status+" "+t);
+  }
+  return await res.json();
+}
+
+async function pullFromRemote(showAlertIfNone){
+  if(!githubConfigured()){
+    setSyncStatus("", "未設定(⚙で設定)");
+    if(showAlertIfNone) alert("設定(⚙)からGitHubの同期先を入力してください。");
+    return;
+  }
+  setSyncStatus("pending", "取得中…");
+  try{
+    const res = await githubGetFile();
+    if(!res.exists){
+      remoteSha = null;
+      setSyncStatus("ok", "リモート未作成(初回保存で作成)");
+      return;
+    }
+    remoteSha = res.sha;
+    let keptLocal = false;
+    if(res.data && Array.isArray(res.data.projects)){
+      // リモートを基準に取り込むが、まだ保存できていない自分の編集(より新しい更新日時を持つ案件)は残す
+      const m = mergePulledProjects(state.projects || [], res.data.projects);
+      keptLocal = m.keptLocal;
+      const localUrl = state.sheetCsvUrl || "", remoteUrl = res.data.sheetCsvUrl || "";
+      const urlLocalWins = dirty && localUrl && localUrl !== remoteUrl;
+      const urlNow = urlLocalWins ? localUrl : remoteUrl;
+      state = Object.assign({}, res.data, {projects: m.projects});
+      if(urlNow) state.sheetCsvUrl = urlNow; else delete state.sheetCsvUrl;
+      if(urlLocalWins) keptLocal = true;
+      saveLocal();
+      dirty = keptLocal;
+      renderAll();
+    }
+    if(keptLocal){
+      setSyncStatus("pending", "未保存の変更あり(まもなく自動保存)");
+      scheduleAutoSave();
+    }else{
+      setSyncStatus("ok", "同期済み "+new Date().toLocaleTimeString("ja-JP"));
+    }
+    ensureSheetSync();
+  }catch(e){
+    console.error(e);
+    setSyncStatus("err", "取得エラー(トークンの有効期限・権限をご確認ください)");
+  }
+}
+
+// 取得時の統合: リモートを正とし、ローカルに「リモートより新しい未保存の編集」がある案件だけ残す
+function mergePulledProjects(localProjects, remoteProjects){
+  const localMap = new Map(localProjects.map(p=>[p.id,p]));
+  const remoteIds = new Set(remoteProjects.map(p=>p.id));
+  let keptLocal = false;
+  const merged = remoteProjects.map(r=>{
+    const l = localMap.get(r.id);
+    if(l && (l.updatedAt||0) > (r.updatedAt||0)){ keptLocal = true; return l; }
+    return r;
+  });
+  localProjects.forEach(l=>{
+    if(!remoteIds.has(l.id) && (l.updatedAt||0) > 0){ keptLocal = true; merged.push(l); }
+  });
+  merged.sort((a,b)=>(a.sortOrder||0)-(b.sortOrder||0));
+  return {projects: merged, keptLocal};
+}
+
+function mergeProjectsByUpdatedAt(localProjects, remoteProjects){
+  const remoteMap = new Map(remoteProjects.map(p=>[p.id,p]));
+  const localMap = new Map(localProjects.map(p=>[p.id,p]));
+  const allIds = new Set([...remoteMap.keys(), ...localMap.keys()]);
+  const merged = [];
+  allIds.forEach(id=>{
+    const l = localMap.get(id), r = remoteMap.get(id);
+    if(l && !r){ merged.push(l); return; } // 自分だけが新規追加した案件
+    if(r && !l){ merged.push(r); return; } // 相手だけが新規追加した案件
+    const lt = l.updatedAt||0, rt = r.updatedAt||0;
+    merged.push(lt>=rt ? l : r); // 案件ごとに、より新しく編集された方を採用
+  });
+  merged.sort((a,b)=>(a.sortOrder||0)-(b.sortOrder||0));
+  return merged;
+}
+
+async function pushToRemote(isRetryAfterMerge){
+  if(!githubConfigured()){
+    setSyncStatus("", "未設定(⚙で設定)");
+    if(!isRetryAfterMerge) alert("設定(⚙)からGitHubの同期先(Owner/Repo/Path/Token)を入力してください。");
+    return;
+  }
+  setSyncStatus("pending", "保存中…");
+  try{
+    // 競合チェック: pushする直前に最新shaを確認
+    const latest = await githubGetFile();
+    if(latest.exists && remoteSha && latest.sha !== remoteSha){
+      const remoteProjects = (latest.data && Array.isArray(latest.data.projects)) ? latest.data.projects : [];
+      state.projects = mergeProjectsByUpdatedAt(state.projects, remoteProjects);
+      remoteSha = latest.sha;
+      saveLocal();
+      renderAll();
+      if(isRetryAfterMerge){
+        // 既に1回マージ済みでまだ競合する場合は、無限ループを避けて手動保存を促す
+        setSyncStatus("pending", "自動で統合しました。内容確認後、再度保存してください");
+        return;
+      }
+      // 案件ごとに新しい方を取り込んだ上で、そのまま保存を続行する
+      await pushToRemote(true);
+      return;
+    }
+    const shaToUse = latest.exists ? latest.sha : null;
+    const putRes = await githubPutFile(state, shaToUse);
+    remoteSha = putRes.content.sha;
+    dirty = false;
+    setSyncStatus("ok", "同期済み "+new Date().toLocaleTimeString("ja-JP"));
+  }catch(e){
+    console.error(e);
+    setSyncStatus("err", "保存エラー(トークン権限をご確認ください)");
+  }
+}
+
+let autoSaveTimer = null;
+function scheduleAutoSave(){
+  if(autoSaveTimer) clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(()=>{
+    autoSaveTimer = null;
+    if(dirty && githubConfigured()) pushToRemote();
+  }, 2500);
+}
+
+function markDirty(projectId){
+  dirty = true;
+  if(projectId){
+    const p = findProject(projectId);
+    if(p) p.updatedAt = Date.now();
+  }
+  saveLocal();
+  setSyncStatus("pending", "未保存の変更あり(まもなく自動保存)");
+  scheduleAutoSave();
+}
+
+/* ===================== データ操作 ===================== */
+function newProject(){
+  return {
+    id: uid(),
+    name:"", address:"", floorArea:"", constructionType:"新築工事", andpadId:"", storageLocation:"",
+    method:"", floors:"", choki:"有", startDate:"",
+    designStaff1:"", designStaff2:"", applicationStaff:"", constructionManageStaff:"", daiku:"",
+    officeType:"kan", period:"", startMonth:"", deliveryMonth:"", subsidy:"",
+    kengaku:"", photoShoot:"", videoShoot:"", groundImprove:"",
+    contractAmount:0, contractCost:0, completeAmount:0, completeCost:0, note:"",
+    projectStatus:"進行中",
+    sortOrder: Date.now(),
+    tasks: DEFAULT_TASKS.map(name=>({id:uid(), name, assignee:"", status:"未着手", notes:"", start:"", complete:""}))
+  };
+}
+function findProject(id){ return state.projects.find(p=>p.id===id); }
+function isProjectDone(p){ return p.projectStatus==="完了"; }
+
+function moveProject(id, direction){
+  const p = findProject(id);
+  if(!p) return;
+  const group = state.projects
+    .filter(x=>isProjectDone(x)===isProjectDone(p))
+    .sort((a,b)=>(a.sortOrder||0)-(b.sortOrder||0));
+  const idx = group.findIndex(x=>x.id===id);
+  const swapIdx = idx + direction;
+  if(swapIdx<0 || swapIdx>=group.length) return;
+  const other = group[swapIdx];
+  const tmp = p.sortOrder;
+  p.sortOrder = other.sortOrder;
+  other.sortOrder = tmp;
+  markDirty(p.id);
+  renderAll();
+}
+
+function allStaffNames(){
+  // 担当タブは「設計担当１」のみを対象にする。
+  // 新しい設計担当１が案件に登録されればタブは自動的に増える。
+  const set = new Set();
+  state.projects.forEach(p=>{
+    if(p.officeType==="sei") return; // 設計事務所案件はタブ対象外(集計タブの「設計事務所別」で確認)
+    if(p.designStaff1) set.add(p.designStaff1.trim());
+  });
+  set.delete("");
+  return Array.from(set).sort((a,b)=>a.localeCompare(b,"ja"));
+}
+
+function allPeopleNames(){
+  // 担当者入力欄のオートコンプリート用。タブとは異なり、全ての役割・担当者を対象にする。
+  const set = new Set();
+  state.projects.forEach(p=>{
+    ROLE_FIELDS.forEach(r=>{ if(p[r.key]) set.add(p[r.key].trim()); });
+    (p.tasks||[]).forEach(t=>{ if(t.assignee) set.add(t.assignee.trim()); });
+  });
+  set.delete("");
+  return Array.from(set).sort((a,b)=>a.localeCompare(b,"ja"));
+}
+
+/* ===================== ガントチャート(バーチャート) ===================== */
+const GANTT_ROW_H = 24;
+const GANTT_LEAD_DAYS = 10; // 初期表示で「今日」の何日前から見せるか(全チャート共通)
+
+function parseYMD(s){
+  if(!s) return null;
+  const parts = String(s).split("-");
+  if(parts.length!==3) return null;
+  const d = new Date(Number(parts[0]), Number(parts[1])-1, Number(parts[2]));
+  if(isNaN(d.getTime())) return null;
+  return d;
+}
+// "2026/7" のような 年/月 文字列を、その月の1日のDateに変換(着工予定月・完成予定月用)
+function parseYearMonth(s){
+  if(!s) return null;
+  const m = String(s).match(/(\d{4})\D+(\d{1,2})(?:\D+(\d{1,2}))?/);
+  if(!m) return null;
+  const day = m[3] ? parseInt(m[3],10) : 1;
+  const d = new Date(parseInt(m[1],10), parseInt(m[2],10)-1, day);
+  return isNaN(d.getTime()) ? null : d;
+}
+function daysBetween(a,b){ return Math.round((b-a)/86400000); }
+
+function ganttLegendHtml(){
+  const items = [
+    ["未着手","var(--status-not-started)"],
+    ["進行中","var(--status-progress)"],
+    ["確認待ち","var(--status-review)"],
+    ["完了","var(--status-done)"],
+    ["保留","var(--status-hold)"]
+  ];
+  return `<div class="gantt-legend">${items.map(([l,c])=>`<span><i style="background:${c};"></i>${l}</span>`).join("")}<span>◆ 着手/完了のどちらか一方のみ入力されている日程</span><span>▲ 着工日・着工予定</span><span>▽ 完成予定月</span><span><i style="background:var(--wood-light);"></i>予定・概算(タスク未登録の案件)</span></div>`;
+}
+
+// 案件タイムライン(着工〜引渡のフェーズバー)専用の凡例
+function projectPhaseLegendHtml(){
+  const items = [
+    ["申請関連(確認申請・長期申請など)","var(--status-apply)"],
+    ["施工中","var(--wood)"],
+    ["完了","var(--status-done)"],
+    ["予定・概算(タスク未登録)","var(--status-planned)"],
+    ["完成予定を過ぎて未完了","var(--danger)"]
+  ];
+  return `<div class="gantt-legend">${items.map(([l,c])=>`<span><i style="background:${c};"></i>${l}</span>`).join("")}<span>▲ 着工日・着工予定</span><span>▽ 完成予定月</span></div>`;
+}
+
+// rows: [{label, jumpId, segments:[{startDate:Date, endDate:Date|null, color, title, milestone:bool}]}]
+function renderGanttHtml(rows, dayPx, opts){
+  opts = opts || {};
+  const detailed = !!opts.detailed;
+  const today = new Date(); today.setHours(0,0,0,0);
+  // 左端は常に「今日のGANTT_LEAD_DAYS日前」に固定する(データの範囲に関わらず)
+  const minD = new Date(today.getFullYear(), today.getMonth(), today.getDate()-GANTT_LEAD_DAYS);
+
+  const allDates = [];
+  rows.forEach(r=>{
+    if(r.groupHeader) return;
+    r.segments.forEach(s=>{
+      allDates.push(s.startDate);
+      allDates.push(s.endDate || s.startDate);
+    });
+  });
+  const valid = allDates.filter(Boolean);
+
+  let maxD = new Date(today.getFullYear(), today.getMonth(), today.getDate()+(opts.minForwardDays||30));
+  valid.forEach(d=>{ if(d>maxD) maxD=d; });
+  maxD = new Date(maxD.getFullYear(), maxD.getMonth(), maxD.getDate()+4);
+
+  // 左端(minD)より前に終わっている区間は表示しない(タスク明細表示の時だけ。案件タイムラインでは全件保持する)
+  if(opts.pruneOld!==false){
+    const rows2 = [];
+    rows.forEach(r=>{
+      if(r.groupHeader){ rows2.push(r); return; }
+      const relevant = r.segments.filter(s=>(s.endDate||s.startDate) >= minD);
+      if(relevant.length>0) rows2.push(Object.assign({}, r, {segments:relevant}));
+    });
+    // 子行が残らなかった見出し行は削除
+    const rows3 = [];
+    for(let i=0;i<rows2.length;i++){
+      const r = rows2[i];
+      if(r.groupHeader){
+        const next = rows2[i+1];
+        if(!next || next.groupHeader) continue;
+      }
+      rows3.push(r);
+    }
+    rows = rows3;
+  }
+
+  if(rows.filter(r=>!r.groupHeader).length===0){
+    return `<div class="empty-state">直近〜今後に予定のあるタスク(着手・完了)がまだありません。</div>`;
+  }
+
+  const totalDays = Math.max(daysBetween(minD, maxD)+1, 1);
+  const width = totalDays*dayPx;
+
+  const monthMarks = [];
+  let cursor = new Date(minD.getFullYear(), minD.getMonth(), 1);
+  while(cursor <= maxD){
+    const idx = daysBetween(minD, cursor);
+    if(idx>=0) monthMarks.push({x: idx*dayPx, label:(cursor.getMonth()+1)+"月"});
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth()+1, 1);
+  }
+  const weekMarks = [];
+  if(detailed){
+    let wcursor = new Date(minD);
+    while(wcursor <= maxD){
+      const idx = daysBetween(minD, wcursor);
+      weekMarks.push({x: idx*dayPx, label:`${wcursor.getMonth()+1}/${wcursor.getDate()}`});
+      wcursor = new Date(wcursor.getFullYear(), wcursor.getMonth(), wcursor.getDate()+7);
+    }
+  }
+  const todayIdx = daysBetween(minD, today);
+  const bodyH = rows.length*GANTT_ROW_H;
+
+  const monthLabelsHtml = monthMarks.map(m=>`<div class="gantt-month-label" style="left:${m.x}px;">${m.label}</div>`).join("");
+  const weekLabelsHtml = weekMarks.map(m=>`<div class="gantt-week-label" style="left:${m.x}px;">${m.label}</div>`).join("");
+  const gridlinesHtml = monthMarks.map(m=>`<div class="gantt-gridline" style="left:${m.x}px;"></div>`).join("")
+    + (detailed ? weekMarks.map(m=>`<div class="gantt-gridline weak" style="left:${m.x}px;"></div>`).join("") : "");
+  const todayHtml = `<div class="gantt-today-line" style="left:${todayIdx*dayPx}px;height:${bodyH}px;"></div><div class="gantt-today-label" style="left:${todayIdx*dayPx}px;">今日</div>`;
+
+  const rowsBgHtml = rows.map((r,i)=>{
+    if(r.groupHeader){
+      return `<div class="gantt-row-bg group" data-gantt-jump="${r.jumpId||''}" style="top:${i*GANTT_ROW_H}px;height:${GANTT_ROW_H}px;cursor:pointer;"></div>`;
+    }
+    const segHtml = r.segments.map(s=>{
+      const rawX = daysBetween(minD, s.startDate);
+      const x = Math.max(rawX, 0)*dayPx;
+      if(s.milestone){
+        const mcls = s.marker==='kickoff' ? 'kickoff' : s.marker==='delivery' ? 'delivery' : '';
+        const mbg = (s.marker==='kickoff'||s.marker==='delivery') ? 'transparent' : s.color;
+        return `<div class="gantt-milestone ${mcls}" data-gantt-jump="${r.jumpId||''}" data-task-jump="${r.taskId||''}" style="left:${x}px;background:${mbg};" title="${escapeHtml(s.title)}"></div>`;
+      }
+      const endIdx = daysBetween(minD, s.endDate||s.startDate);
+      const w = Math.max((endIdx-Math.max(rawX,0))*dayPx, 6);
+      return `<div class="gantt-bar" data-gantt-jump="${r.jumpId||''}" data-task-jump="${r.taskId||''}" style="left:${x}px;width:${w}px;background:${s.color};" title="${escapeHtml(s.title)}"></div>`;
+    }).join("");
+    return `<div class="gantt-row-bg ${i%2?'alt':''}" style="top:${i*GANTT_ROW_H}px;height:${GANTT_ROW_H}px;">${segHtml}</div>`;
+  }).join("");
+
+  const labelColumns = opts.labelColumns; // [{title, width}] があれば列揃え表示にする
+  const labelsHtml = rows.map(r=>{
+    const inner = (labelColumns && r.cols)
+      ? `<div class="label-cols">${r.cols.map((c,i)=>`<span class="lc" style="width:${labelColumns[i].width}px;">${c}</span>`).join("")}</div>`
+      : escapeHtml(r.label);
+    return `<div class="gantt-label-row ${r.groupHeader?'group':''} ${r.child?'child':''}" style="height:${GANTT_ROW_H}px;" data-gantt-jump="${r.jumpId||''}" title="${escapeHtml(r.label)}">${inner}</div>`;
+  }).join("");
+
+  return `
+  <div class="gantt-wrap ${detailed?'detailed':''} ${opts.tall?'tall':''}">
+    <div class="gantt-header-row">
+      <div class="gantt-label-header">${labelColumns?`<div class="label-col-header">${labelColumns.map(c=>`<span class="lc" style="width:${c.width}px;">${escapeHtml(c.title)}</span>`).join("")}</div>`:""}</div>
+      <div class="gantt-month-scroll">
+        <div class="gantt-month-row" style="width:${width}px;">${monthLabelsHtml}${detailed?weekLabelsHtml:""}</div>
+      </div>
+    </div>
+    <div class="gantt-body-row">
+      <div class="gantt-labels">
+        ${labelsHtml}
+      </div>
+      <div class="gantt-scroll">
+        <div class="gantt-timeline" style="width:${width}px;">
+          <div class="gantt-body" style="height:${bodyH}px;">
+            <div class="gantt-gridlines-layer" style="position:absolute;inset:0;">${gridlinesHtml}${todayHtml}</div>
+            ${rowsBgHtml}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// 着工日(実績優先)を1つに決める共通ロジック。ソート・タイムライン両方で使う
+// 建設地から都道府県を取り除く(例: 群馬県前橋市... → 前橋市...)
+// 着工予定などの表示から年号を除き、月(または月/日)だけにする
+function withoutYear(dateStr){
+  if(!dateStr) return "";
+  // "YYYY-MM-DD" 形式
+  let m = String(dateStr).match(/^\d{4}-(\d{1,2})-(\d{1,2})$/);
+  if(m) return `${Number(m[1])}/${Number(m[2])}`;
+  // "YYYY/M" や "YYYY/M/D" 形式
+  m = String(dateStr).match(/^\d{4}\D+(\d{1,2})(?:\D+(\d{1,2}))?/);
+  if(m) return m[2] ? `${Number(m[1])}/${Number(m[2])}` : `${Number(m[1])}月`;
+  return dateStr; // 解釈できない形式はそのまま
+}
+
+// お客様名の照合用キー: 空白(全半角)・敬称(様/邸)・事務所・「・」以降を除き、髙→高 / 﨑→崎 を揃える
+function nameKey(s){
+  if(!s) return "";
+  let k = String(s).replace(/[\s\u3000]+/g,"");
+  k = k.replace(/・.*$/,"");
+  k = k.replace(/事務所$/,"").replace(/(様邸|邸|様)+$/,"");
+  return k.replace(/髙/g,"高").replace(/﨑/g,"崎");
+}
+function stripSpaces(s){ return String(s==null?"":s).replace(/[\s\u3000]+/g,""); }
+
+function parseCsv(text){
+  const rows=[]; let row=[], cell="", inQ=false;
+  text = String(text).replace(/^\uFEFF/,"");
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(inQ){
+      if(c==='"'){ if(text[i+1]==='"'){ cell+='"'; i++; } else inQ=false; }
+      else cell+=c;
+    }else{
+      if(c==='"') inQ=true;
+      else if(c===','){ row.push(cell); cell=""; }
+      else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n') i++; row.push(cell); rows.push(row); row=[]; cell=""; }
+      else cell+=c;
+    }
+  }
+  if(cell!==""||row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+
+// 全体工程表のCSVから「お客様名 → 現場監督」を読み取る(見出し行の「設計担当」「現場監督」の列位置を使う)
+function parseSupervisorSheet(text){
+  const rows = parseCsv(text);
+  let cols = null;
+  const entries = new Map();
+  rows.forEach(r=>{
+    const cells = r.map(stripSpaces);
+    const iSup = cells.indexOf("現場監督"), iDes = cells.indexOf("設計担当");
+    if(iSup>=0 && iDes>=0){ cols = {sup:iSup}; return; }
+    if(!cols) return;
+    const nameCell = String(r[0]||"").trim();
+    if(!nameCell || /^(\d+期|曜日|全体工程表)/.test(stripSpaces(nameCell))) return;
+    const sup = stripSpaces(r[cols.sup]);
+    if(!sup) return;
+    const key = nameKey(nameCell);
+    if(!key) return;
+    const ex = entries.get(key);
+    if(!ex) entries.set(key, {sup, conflict:false});
+    else if(ex.sup !== sup) ex.conflict = true; // 同じお客様名で現場監督が食い違う行は自動入力しない
+  });
+  return entries;
+}
+
+function applySupervisorsFromSheet(text){
+  const entries = parseSupervisorSheet(text);
+  const byKey = new Map();
+  state.projects.forEach(p=>{
+    const k = nameKey(p.name);
+    if(!k) return;
+    if(!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(p);
+  });
+  let updated=0, same=0, notInTool=0, conflict=0;
+  entries.forEach((e,key)=>{
+    const ps = byKey.get(key);
+    if(!ps){ notInTool++; return; }
+    if(e.conflict){ conflict++; return; }
+    ps.forEach(p=>{
+      if(stripSpaces(p.constructionManageStaff) === e.sup){ same++; return; }
+      p.constructionManageStaff = e.sup;
+      markDirty(p.id);
+      updated++;
+    });
+  });
+  if(updated) renderAll();
+  return {updated, same, notInTool, conflict, total: entries.size};
+}
+
+function sheetResultText(r){
+  return `現場監督を更新: ${r.updated}件 / 変更なし: ${r.same}件 / ツールに無いお客様(過去期など): ${r.notInTool}件` + (r.conflict?` / 同名で現場監督が食い違うため未更新: ${r.conflict}件`:"");
+}
+
+let sheetTimer = null, sheetTimerUrl = "";
+function getSheetUrl(){ return (state && state.sheetCsvUrl) || ""; }
+function ensureSheetSync(){
+  const url = getSheetUrl();
+  if(!url){
+    if(sheetTimer){ clearInterval(sheetTimer); sheetTimer = null; sheetTimerUrl = ""; }
+    return;
+  }
+  if(sheetTimer && sheetTimerUrl === url) return;
+  if(sheetTimer) clearInterval(sheetTimer);
+  sheetTimerUrl = url;
+  syncSupervisorsFromSheetUrl();
+  sheetTimer = setInterval(syncSupervisorsFromSheetUrl, 10*60*1000);
+}
+
+async function syncSupervisorsFromSheetUrl(){
+  const url = getSheetUrl();
+  if(!url) return;
+  const label = document.getElementById("sheetResult");
+  try{
+    const res = await fetch(url, {cache:"no-store"});
+    if(!res.ok) throw new Error("HTTP "+res.status);
+    const r = applySupervisorsFromSheet(await res.text());
+    if(label) label.textContent = "自動取り込み "+new Date().toLocaleTimeString("ja-JP")+": "+sheetResultText(r);
+  }catch(e){
+    console.error(e);
+    if(label) label.textContent = "自動取り込みエラー(設定のURLと、シートの「ウェブに公開」の設定をご確認ください)";
+  }
+}
+
+function stripPrefecture(addr){
+  if(!addr) return addr;
+  return addr.replace(/^.{1,4}?(都|道|府|県)/,"");
+}
+
+function effectiveKickoffDate(p){
+  const starts = p.tasks.map(t=>t.start).filter(Boolean);
+  return parseYearMonth(p.startMonth) || parseYMD(p.startDate)
+    || (starts.length ? parseYMD(starts.reduce((a,b)=>a<b?a:b)) : null);
+}
+
+function buildProjectGanttRows(projectList){
+  const APPLY_KEYWORDS = /申請|検査機関|補正|行政提出|適判|許可|届出|審査/;
+  const rows = [];
+  (projectList || state.projects).forEach(p=>{
+    const starts = p.tasks.map(t=>t.start).filter(Boolean);
+    const ends = p.tasks.map(t=>t.complete).filter(Boolean);
+
+    // 着工点: 実際の着工日 > 着工予定月 > タスクの最短着手日、の優先順で決める
+    let sd = effectiveKickoffDate(p);
+    // 引渡点: 引渡予定月 > タスクの最終完了日、の優先順で決める
+    let ed = parseYearMonth(p.deliveryMonth)
+      || (ends.length ? parseYMD(ends.reduce((a,b)=>a>b?a:b)) : null);
+
+    if(!sd && !ed) return;
+    if(!sd) sd = ed;
+    if(!ed) ed = sd;
+    if(ed < sd) ed = sd;
+
+    const approxOnly = p.tasks.length===0; // タスクが未登録の案件は概算表示
+    const progress = projectProgress(p);
+    const startLabel = p.startMonth ? `着工予定${p.startMonth}` : p.startDate ? `着工${p.startDate}` : "着工未定";
+    const endLabel = p.deliveryMonth ? `完成予定${p.deliveryMonth}` : "完成未定";
+
+    // 申請関連タスク(確認申請・長期申請・検査機関チェック・行政提出など)の期間を別色で表示
+    const applyTasks = p.tasks.filter(t=>APPLY_KEYWORDS.test(t.name||""));
+    const applyStarts = applyTasks.map(t=>t.start).filter(Boolean);
+    const applyEnds = applyTasks.map(t=>t.complete).filter(Boolean);
+    let asd = applyStarts.length ? parseYMD(applyStarts.reduce((a,b)=>a<b?a:b)) : null;
+    let aed = applyEnds.length ? parseYMD(applyEnds.reduce((a,b)=>a>b?a:b)) : null;
+    if(!asd) asd = aed;
+    if(!aed) aed = asd;
+
+    const segments = [];
+    if(asd && aed){
+      // 申請フェーズは着工点を超えないように表示上クランプする
+      const aedClamped = aed>sd ? sd : aed;
+      segments.push({
+        startDate: asd, endDate: aedClamped>asd ? aedClamped : asd,
+        color:"var(--status-apply)",
+        title:`申請関連: ${applyStarts[0]||""}〜${applyEnds[applyEnds.length-1]||""}`,
+        milestone:false
+      });
+    }
+    const dmdForCheck = p.deliveryMonth ? parseYearMonth(p.deliveryMonth) : null;
+    const todayForCheck = new Date(); todayForCheck.setHours(0,0,0,0);
+    const isLate = !isProjectDone(p) && dmdForCheck && dmdForCheck < todayForCheck;
+    segments.push({
+      startDate: sd, endDate: ed>sd ? ed : sd,
+      color: isLate ? "var(--danger)" : isProjectDone(p) ? "var(--status-done)" : (approxOnly ? "var(--status-planned)" : "var(--wood)"),
+      title: (isLate ? "【期限超過】" : "") + (approxOnly
+        ? `${p.name||"(案件名未設定)"}(予定・概算) ${startLabel}〜${endLabel}`
+        : `${p.name||"(案件名未設定)"}(${progress}%完了・施工) ${startLabel}〜${endLabel}`),
+      milestone:false
+    });
+    if(p.startDate || p.startMonth){
+      segments.push({
+        startDate: sd, endDate:null,
+        color:"var(--charcoal)",
+        title: p.startMonth ? `着工予定: ${p.startMonth}` : `着工日: ${p.startDate}`,
+        milestone:true, marker:"kickoff"
+      });
+    }
+    if(p.deliveryMonth){
+      const dmd = parseYearMonth(p.deliveryMonth);
+      if(dmd) segments.push({
+        startDate: dmd, endDate:null,
+        color:"var(--status-review)",
+        title:`完成予定月: ${p.deliveryMonth}`,
+        milestone:true, marker:"delivery"
+      });
+    }
+    const shortAddr = stripPrefecture(p.address);
+    const colorMaps = getStaffColorMaps();
+    const designColHtml = p.designStaff1 ? staffDotHtml(p.designStaff1.trim(), colorMaps.design.get(p.designStaff1.trim())||"#999") : "";
+    const supColHtml = p.constructionManageStaff ? staffSquareHtml(p.constructionManageStaff.trim(), colorMaps.supervisor.get(p.constructionManageStaff.trim())||"#999") : "";
+    rows.push({
+      label: [p.name||"(案件名未設定)", shortAddr, p.floorArea?`${p.floorArea}坪`:"", p.designStaff1, p.constructionManageStaff].filter(Boolean).join(" ｜ "),
+      cols: [escapeHtml(p.name||"(案件名未設定)"), markIconsHtml(p), groundChipHtml(p), escapeHtml(shortAddr||""), escapeHtml(p.floorArea?`${p.floorArea}坪`:""), designColHtml, supColHtml, escapeHtml(withoutYear(p.startMonth||p.startDate)), escapeHtml(p.note||"")],
+      jumpId: p.id,
+      segments
+    });
+  });
+  return rows;
+}
+
+// 表示順(着工順など)に合わせて行ラベルの先頭に番号を振る。並び順が変われば番号も自動で振り直される
+function numberGanttRows(rows){
+  return rows.map((r,i)=>{
+    const numbered = `${i+1}. ${r.label}`;
+    if(r.cols){
+      const cols = r.cols.slice();
+      cols[0] = `${i+1}. ${cols[0]}`;
+      return {...r, label:numbered, cols};
+    }
+    return {...r, label:numbered};
+  });
+}
+
+function bindGanttEvents(container){
+  container.querySelectorAll("[data-gantt-jump]").forEach(el=>{
+    const id = el.dataset.ganttJump;
+    if(!id) return;
+    el.addEventListener("click", ()=>jumpToProject(id));
+  });
+  container.querySelectorAll("[data-task-jump]").forEach(el=>{
+    const tid = el.dataset.taskJump;
+    if(!tid) return;
+    el.addEventListener("click", (e)=>{ e.stopPropagation(); jumpToTaskRow(tid); });
+  });
+  // 見出し(月表記・案件名)を固定し、本体のスクロールに追従させる。
+  // 左端は常に「今日のGANTT_LEAD_DAYS日前」なので、スクロール位置の初期設定は不要。
+  container.querySelectorAll(".gantt-wrap").forEach(wrap=>{
+    const body = wrap.querySelector(".gantt-scroll");
+    const labels = wrap.querySelector(".gantt-labels");
+    const monthScroll = wrap.querySelector(".gantt-month-scroll");
+    if(!body) return;
+    body.addEventListener("scroll", ()=>{
+      if(labels) labels.scrollTop = body.scrollTop;
+      if(monthScroll) monthScroll.scrollLeft = body.scrollLeft;
+    });
+  });
+}
+
+function jumpToProject(id){
+  openProjectIds.add(id);
+  periodSubView = "schedule";
+  renderAll();
+  setTimeout(()=>{
+    const card = document.querySelector(`.project-card[data-project="${id}"]`);
+    if(card) card.scrollIntoView({behavior:"smooth", block:"start"});
+  },50);
+}
+
+function jumpToTaskRow(taskId){
+  const row = document.querySelector(`tr[data-task="${taskId}"]`);
+  if(!row) return;
+  row.scrollIntoView({behavior:"smooth", block:"center"});
+  row.classList.add("row-flash");
+  setTimeout(()=>row.classList.remove("row-flash"), 1400);
+  const firstInput = row.querySelector("input, select");
+  if(firstInput) firstInput.focus();
+}
+
+function projectProgress(p){
+  const total = (p.tasks||[]).length;
+  if(total===0) return 0;
+  const done = p.tasks.filter(t=>t.status==="完了").length;
+  return Math.round(done/total*100);
+}
+
+/* ===================== レンダリング ===================== */
+function renderAll(){
+  renderTabs();
+  renderMain();
+}
+
+// "49期 2026.7～2027.6" のような文字列から開始年月・終了年月を取り出し、今日がその範囲に入るか判定
+function periodContainsToday(periodStr){
+  const nums = String(periodStr).match(/\d{4}\.\d{1,2}/g);
+  if(!nums || nums.length<2) return false;
+  const [sy,sm] = nums[0].split(".").map(Number);
+  const [ey,em] = nums[1].split(".").map(Number);
+  const start = new Date(sy, sm-1, 1);
+  const end = new Date(ey, em, 0); // 終了月の末日
+  const today = new Date(); today.setHours(0,0,0,0);
+  return today>=start && today<=end;
+}
+
+function renderTabs(){
+  const bar = document.getElementById("tabBar");
+  const periods = allPeriods();
+  // 初回表示や無効なタブの場合は、今日の日付が含まれる期をデフォルトにする(無ければ先頭の期)
+  const validTabs = new Set(["summary", ...periods.map(p=>"period:"+p)]);
+  if(!validTabs.has(activeTab) && periods.length){
+    const current = periods.find(periodContainsToday);
+    activeTab = "period:"+(current || periods[0]);
+  }
+  let html = "";
+  periods.forEach(period=>{
+    const key = "period:"+period;
+    html += `<button class="tab ${activeTab===key?'active':''}" data-tab="${escapeHtml(key)}">${escapeHtml(period)}</button>`;
+  });
+  html += `<button class="tab ${activeTab==='summary'?'active':''}" data-tab="summary">集計</button>`;
+  bar.innerHTML = html;
+  bar.querySelectorAll(".tab").forEach(btn=>{
+    btn.addEventListener("click", ()=>{ activeTab = btn.dataset.tab; renderAll(); });
+  });
+}
+
+function renderMain(){
+  const main = document.getElementById("mainArea");
+  if(activeTab === "overview"){ main.innerHTML = renderOverview(); bindOverviewEvents(); return; }
+  if(activeTab === "summary"){ main.innerHTML = renderSummaryView(); return; }
+  if(activeTab.startsWith("period:")){ main.innerHTML = renderPeriodView(activeTab.slice(7)); bindOverviewEvents(); return; }
+  if(activeTab.startsWith("staff:")){ main.innerHTML = renderStaffView(activeTab.slice(6)); bindStaffEvents(); return; }
+}
+
+function summarizeProjects(list){
+  let ca=0, cc=0, fa=0, fc=0, fCount=0;
+  list.forEach(p=>{
+    ca += Number(p.contractAmount)||0;
+    cc += Number(p.contractCost)||0;
+    if(Number(p.completeAmount)||0){
+      fa += Number(p.completeAmount)||0;
+      fc += Number(p.completeCost)||0;
+      fCount++;
+    }
+  });
+  return {count:list.length, ca, cc, fa, fc, fCount,
+    cr: profitRate(ca,cc), fr: fCount? profitRate(fa,fc): null};
+}
+
+/* ===================== 集計(粗利)ビュー ===================== */
+function renderSummaryView(){
+  const all = state.projects;
+  const withFin = all.filter(p=>(Number(p.contractAmount)||0) > 0);
+
+  function normName(name){
+    return name ? name.trim().replace(/[\s\u3000]/g,"") : name;
+  }
+
+  function groupBy(list, keyFn){
+    const map = {}; // 正規化キー -> {display, items}
+    list.forEach(p=>{
+      const raw = keyFn(p);
+      if(!raw) return;
+      const key = normName(raw);
+      if(!map[key]) map[key] = {display: raw.trim(), items: []};
+      map[key].items.push(p);
+    });
+    return map;
+  }
+
+  function totalRow(list){
+    const s = summarizeProjects(list);
+    return `<tr class="summary-total">
+      <td>合計</td>
+      <td class="r">${s.count}件</td>
+      <td class="r">${fmtYen(s.ca)}</td>
+      <td class="r">${rateBadgeHtml(s.cr)}</td>
+      <td class="r">${s.fCount?fmtYen(s.fa):"—"}</td>
+      <td class="r">${s.fCount?rateBadgeHtml(s.fr):"—"}</td>
+    </tr>`;
+  }
+
+  function roleRows(map){
+    return Object.keys(map).sort((a,b)=>map[b].items.length-map[a].items.length).map(key=>{
+      const {display, items} = map[key];
+      const s = summarizeProjects(items);
+      return `<tr>
+        <td>${escapeHtml(display)}</td>
+        <td class="r">${s.count}件</td>
+        <td class="r">${fmtYen(s.ca)}</td>
+        <td class="r">${rateBadgeHtml(s.cr)}</td>
+        <td class="r">${s.fCount?fmtYen(s.fa):"—"}</td>
+        <td class="r">${s.fCount?rateBadgeHtml(s.fr):"—"}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  const byPeriodRaw = {}; // 期文字列 -> 案件リスト(素の配列。期は空白違いが無いのでnormName不要)
+  withFin.forEach(p=>{ if(!p.period) return; (byPeriodRaw[p.period]=byPeriodRaw[p.period]||[]).push(p); });
+  const byOffice = groupBy(withFin.filter(p=>p.officeType==="sei"), p=>p.designStaff1);
+
+  function officeSection(title, map, list, iconNote){
+    if(Object.keys(map).length===0) return "";
+    return `
+    <div class="summary-section">
+      <div class="summary-title">${title}</div>
+      <div class="summary-wrap">
+        <table class="summary-table">
+          <thead><tr>
+            <th>${iconNote}</th><th class="r">件数</th><th class="r">契約金額（税抜）</th><th class="r">契約時粗利率</th>
+            <th class="r">完成金額（税抜）</th><th class="r">完成時粗利率</th>
+          </tr></thead>
+          <tbody>${roleRows(map)}${totalRow(list)}</tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  function periodByRoleSection(roleLabel, keyFn, filterFn){
+    const periods = Object.keys(byPeriodRaw).sort((a,b)=>{
+      const na = parseInt(a.match(/\d+/)?.[0]||"0",10);
+      const nb = parseInt(b.match(/\d+/)?.[0]||"0",10);
+      return na-nb;
+    });
+    if(periods.length===0) return "";
+    return periods.map(period=>{
+      const periodList = byPeriodRaw[period].filter(filterFn);
+      const map = groupBy(periodList, keyFn);
+      if(Object.keys(map).length===0) return "";
+      return `
+      <div class="summary-section">
+        <div class="summary-title">${escapeHtml(period)}</div>
+        <div class="summary-wrap">
+          <table class="summary-table">
+            <thead><tr>
+              <th>${roleLabel}</th><th class="r">件数</th><th class="r">契約金額（税抜）</th><th class="r">契約時粗利率</th>
+              <th class="r">完成金額（税抜）</th><th class="r">完成時粗利率</th>
+            </tr></thead>
+            <tbody>${roleRows(map)}${totalRow(periodList)}</tbody>
+          </table>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  return `
+    <div class="section-label" style="margin-top:0;">
+      <span class="num">集計</span><span class="txt">期別・設計担当・現場監督・設計事務所別 粗利集計</span>
+      <span class="count">全${all.length}件（金額登録あり ${withFin.length}件）</span>
+    </div>
+    <div class="summary-title" style="font-size:15px;margin-top:0;">期別集計(設計担当別)</div>
+    ${periodByRoleSection("設計担当", p=>p.designStaff1, p=>p.officeType!=="sei")}
+    <div class="summary-title" style="font-size:15px;">期別集計(現場監督別)</div>
+    ${periodByRoleSection("現場監督", p=>p.constructionManageStaff, ()=>true)}
+    <div class="summary-title" style="font-size:15px;">期別集計(設計事務所別)</div>
+    ${periodByRoleSection("設計事務所", p=>p.designStaff1, p=>p.officeType==="sei")}
+    <div class="summary-note">※ 完成時粗利率は完成金額が登録されている案件のみ対象。金額はすべて税抜表示。</div>
+  `;
+}
+
+function kickoffOrderCompare(a,b){
+  const da = effectiveKickoffDate(a), db = effectiveKickoffDate(b);
+  if(!da && !db) return (a.sortOrder||0)-(b.sortOrder||0);
+  if(!da) return 1;
+  if(!db) return -1;
+  return da - db;
+}
+
+function renderOverview(list, opts){
+  opts = opts || {};
+  const source = list || state.projects;
+  const ongoing = source.filter(p=>!isProjectDone(p)).sort(kickoffOrderCompare);
+  const completed = source.filter(p=>isProjectDone(p)).sort(kickoffOrderCompare);
+  // 案件タイムラインには、着工(実績・予定)か引渡予定の記載がある案件をすべて対象にし、着工順(未定は末尾)に並べる
+  const timelineTargets = source.filter(p=>effectiveKickoffDate(p) || p.deliveryMonth);
+  const timelineSorted = timelineTargets.slice().sort((a,b)=>{
+    const da = effectiveKickoffDate(a), db = effectiveKickoffDate(b);
+    if(!da && !db) return 0;
+    if(!da) return 1;
+    if(!db) return -1;
+    return da - db;
+  });
+  timelineNumberById = {};
+  timelineSorted.forEach((p,i)=>{ timelineNumberById[p.id] = i+1; });
+  const addBtn = opts.showAdd===false ? "" : `<span style="flex:1"></span><button class="primary small" id="btnAddProject" data-default-period="${escapeHtml(opts.defaultPeriod||"")}">＋ 新規案件</button>`;
+
+  const colorMaps = getStaffColorMaps();
+  const designLegend = Array.from(colorMaps.design.entries()).map(([n,c])=>staffDotHtml(n,c)).join("　");
+  const supLegend = Array.from(colorMaps.supervisor.entries()).map(([n,c])=>staffSquareHtml(n,c)).join("　");
+  const staffLegendHtml = (designLegend||supLegend) ? `
+    <div class="staff-legend">
+      ${designLegend?`<div><span class="staff-legend-label">設計担当</span> ${designLegend}</div>`:""}
+      ${supLegend?`<div><span class="staff-legend-label">現場監督</span> ${supLegend}</div>`:""}
+    </div>` : "";
+
+  let gantt = `
+    ${staffLegendHtml}
+    <div class="section-label">
+      <span class="num">01</span><span class="txt">案件タイムライン(着工順・着工/完成の記載がある案件)</span>
+      <span class="count">${timelineSorted.length}件</span>
+    </div>
+    ${projectPhaseLegendHtml()}
+    ${renderGanttHtml(numberGanttRows(buildProjectGanttRows(timelineSorted)), 1.85, {pruneOld:false, tall:true, labelColumns:[
+      {title:"邸名", width:130},
+      {title:"印", width:75},
+      {title:"地盤改良", width:60},
+      {title:"建設地", width:90},
+      {title:"延床面積", width:50},
+      {title:"設計担当", width:70},
+      {title:"現場監督", width:70},
+      {title:"着工予定", width:75},
+      {title:"備考", width:120}
+    ]})}`;
+
+  let top = `
+    <div class="section-label">
+      <span class="num">02</span><span class="txt">進行中の案件</span>
+      <span class="count">${ongoing.length}件</span>
+      ${addBtn}
+    </div>`;
+  const ongoingCards = ongoing.length===0
+    ? `<div class="empty-state">進行中の案件はありません。「新規案件」から追加してください。</div>`
+    : ongoing.map(p=>renderProjectCard(p)).join("");
+
+  let done = `
+    <div class="section-label">
+      <span class="num">03</span><span class="txt">完了した案件</span>
+      <span class="count">${completed.length}件</span>
+    </div>`;
+  done += completed.length===0
+    ? `<div class="empty-state">完了した案件はまだありません。</div>`
+    : completed.map(p=>renderProjectCard(p)).join("");
+
+  return gantt + top + ongoingCards + done;
+}
+
+/* 期(47〜50期など)で絞り込んだ案件一覧タブ */
+function allPeriods(){
+  const set = new Set();
+  state.projects.forEach(p=>{ if(p.period) set.add(p.period); });
+  return Array.from(set).sort((a,b)=>{
+    const na = parseInt(a.match(/\d+/)?.[0]||"0",10);
+    const nb = parseInt(b.match(/\d+/)?.[0]||"0",10);
+    return nb-na;
+  });
+}
+function renderPeriodView(period){
+  const list = state.projects.filter(p=>p.period===period);
+
+  // 売上表の表示設定がオフの場合は、必ず申請工程表側に強制する
+  if((!SALES_PASSWORD || !salesUnlocked) && periodSubView==="table"){ periodSubView = "schedule"; }
+
+  // 期が変わったら担当フィルターをリセット
+  if(periodStaffFilterPeriod !== period){
+    periodStaffFilter = "";
+    periodStaffFilterPeriod = period;
+  }
+  const staffNameMap = new Map(); // 正規化名 -> 代表表記(スペース違いなどを1つにまとめる)
+  list.filter(p=>p.officeType!=="sei" && p.designStaff1).forEach(p=>{
+    const raw = p.designStaff1.trim();
+    const norm = raw.replace(/[\s\u3000]/g,"");
+    if(!staffNameMap.has(norm)) staffNameMap.set(norm, raw);
+  });
+  const staffNames = Array.from(staffNameMap.entries()).sort((a,b)=>a[1].localeCompare(b[1],"ja"));
+  const filteredList = periodStaffFilter
+    ? list.filter(p=>p.designStaff1 && p.designStaff1.trim().replace(/[\s\u3000]/g,"")===periodStaffFilter)
+    : list;
+
+  const label = `
+    <div class="section-label" style="margin-top:0;">
+      <span class="num">期</span><span class="txt">${escapeHtml(period)}</span>
+      <span class="count">全${list.length}件</span>
+    </div>
+    <div class="subview-tabs" style="flex-wrap:wrap;">
+      <button class="sbtn ${periodSubView==='schedule'?'on':''}" data-subview="schedule">申請工程表</button>
+      ${SALES_PASSWORD?`<button class="sbtn ${periodSubView==='table'?'on':''}" data-subview="table">${salesUnlocked?'売上表':'🔒 売上表'}</button>`:""}
+      <span style="width:10px;"></span>
+      <button class="sbtn ${periodStaffFilter===''?'on':''}" data-staff-filter="">全体</button>
+      ${staffNames.map(([norm,display])=>`<button class="sbtn ${periodStaffFilter===norm?'on':''}" data-staff-filter="${escapeHtml(norm)}">${escapeHtml(display)}</button>`).join("")}
+    </div>`;
+  updateTimelineNumbering(filteredList);
+  const body = periodSubView==="table" ? renderSalesTable(filteredList) : renderOverview(filteredList, {showAdd:true, defaultPeriod:period});
+  return label + body;
+}
+
+function updateTimelineNumbering(source){
+  const timelineTargets = source.filter(p=>effectiveKickoffDate(p) || p.deliveryMonth);
+  const timelineSorted = timelineTargets.slice().sort((a,b)=>{
+    const da = effectiveKickoffDate(a), db = effectiveKickoffDate(b);
+    if(!da && !db) return 0;
+    if(!da) return 1;
+    if(!db) return -1;
+    return da - db;
+  });
+  timelineNumberById = {};
+  timelineSorted.forEach((p,i)=>{ timelineNumberById[p.id] = i+1; });
+  return timelineSorted;
+}
+
+function renderSalesTable(list){
+  const finList = list.filter(p=>(Number(p.contractAmount)||0)>0);
+  const kanList = finList.filter(p=>p.officeType!=="sei");
+  const seiList = finList.filter(p=>p.officeType==="sei");
+  const sAll = summarizeProjects(finList);
+  const sKan = summarizeProjects(kanList);
+  const sSei = summarizeProjects(seiList);
+  function summaryBlock(title, s){
+    if(s.count===0) return "";
+    return `
+    <div class="fin-grid" style="margin-top:12px;">
+      <div style="grid-column:1/-1;font-weight:700;color:var(--charcoal);">${title}</div>
+      <div><div class="k">金額登録あり件数</div><div class="v">${s.count}件</div></div>
+      <div><div class="k">契約金額合計（税抜）</div><div class="v">${fmtYen(s.ca)}</div></div>
+      <div><div class="k">契約時粗利率</div><div class="v">${rateBadgeHtml(s.cr)}</div></div>
+      <div><div class="k">完成金額合計（税抜）</div><div class="v">${s.fCount?fmtYen(s.fa):"—"}</div></div>
+      <div><div class="k">完成時粗利率</div><div class="v">${s.fCount?rateBadgeHtml(s.fr):"—"}</div></div>
+    </div>`;
+  }
+  const summary = summaryBlock("合計", sAll) + summaryBlock("自社設計", sKan) + summaryBlock("設計事務所", sSei);
+  const sorted = list.slice().sort(kickoffOrderCompare);
+  const colorMaps = getStaffColorMaps();
+  const rows = sorted.map(p=>{
+    const cr = profitRate(p.contractAmount, p.contractCost);
+    const fr = profitRate(p.completeAmount, p.completeCost);
+    const num = timelineNumberById[p.id];
+    return `<tr data-jump="${p.id}" style="cursor:pointer;">
+      <td>${num?`<span class="tl-num">${num}.</span> `:""}${escapeHtml(p.name)||"(案件名未設定)"}${markIconsHtml(p)}</td>
+      <td>${escapeHtml(p.address)||"—"}</td>
+      <td>${p.designStaff1?staffDotHtml(p.designStaff1.trim(), colorMaps.design.get(p.designStaff1.trim())||"#999"):"—"}</td>
+      <td>${p.constructionManageStaff?staffSquareHtml(p.constructionManageStaff.trim(), colorMaps.supervisor.get(p.constructionManageStaff.trim())||"#999"):"—"}</td>
+      <td>${p.startMonth?escapeHtml(p.startMonth):p.startDate?escapeHtml(p.startDate):"—"}</td>
+      <td>${escapeHtml(p.deliveryMonth)||"—"}</td>
+      <td class="r">${fmtYen(p.contractAmount)}</td>
+      <td class="r">${fmtYen(p.contractCost)}</td>
+      <td class="r">${rateBadgeHtml(cr)}</td>
+      <td class="r">${p.completeAmount?fmtYen(p.completeAmount):"—"}</td>
+      <td class="r">${p.completeAmount?rateBadgeHtml(fr):"—"}</td>
+    </tr>`;
+  }).join("");
+  return summary + `
+    <div class="summary-wrap" style="margin-top:12px;">
+      <table class="summary-table">
+        <thead><tr>
+          <th>案件名</th><th>所在地</th><th>設計担当</th><th>現場監督</th>
+          <th>着工</th><th>完成予定</th>
+          <th class="r">契約金額</th><th class="r">契約原価</th><th class="r">契約粗利率</th>
+          <th class="r">完成金額</th><th class="r">完成粗利率</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+function isProjectLate(p){
+  if(isProjectDone(p) || !p.deliveryMonth) return false;
+  const dmd = parseYearMonth(p.deliveryMonth);
+  if(!dmd) return false;
+  const today = new Date(); today.setHours(0,0,0,0);
+  return dmd < today;
+}
+
+function renderScheduleTable(sortedList){
+  const rows = sortedList.map(p=>{
+    const num = timelineNumberById[p.id];
+    return `<tr data-jump="${p.id}" style="cursor:pointer;">
+      <td class="r">${num||""}</td>
+      <td>${escapeHtml(p.name)||"(案件名未設定)"}</td>
+      <td class="r">${p.floorArea?escapeHtml(String(p.floorArea))+"坪":"—"}</td>
+      <td>${p.startMonth?escapeHtml(p.startMonth):p.startDate?escapeHtml(p.startDate):"—"}</td>
+      <td>${escapeHtml(p.deliveryMonth)||"—"}</td>
+      <td>${escapeHtml(p.address)||"—"}</td>
+      <td>${escapeHtml(p.designStaff1)||"—"}</td>
+      <td>${escapeHtml(p.constructionManageStaff)||"—"}</td>
+    </tr>`;
+  }).join("");
+  if(!rows) return `<div class="empty-state">対象の案件がありません。</div>`;
+  return `
+    <div class="summary-wrap" style="margin-bottom:14px;">
+      <table class="summary-table">
+        <thead><tr>
+          <th class="r">№</th><th>現場名</th><th class="r">延床面積</th>
+          <th>着工</th><th>完成予定</th><th>所在地</th><th>設計担当</th><th>現場監督</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+const STAFF_COLOR_PALETTE = ["#3E6E8E","#A8503C","#6E8F6E","#8C6E43","#7A5C9E","#B06A56","#4E7A5C","#9E6A3E"];
+function buildStaffColorMap(names){
+  const map = new Map();
+  Array.from(new Set(names)).sort((a,b)=>a.localeCompare(b,"ja")).forEach((name,i)=>{
+    map.set(name, STAFF_COLOR_PALETTE[i % STAFF_COLOR_PALETTE.length]);
+  });
+  return map;
+}
+function getStaffColorMaps(){
+  const designNames = state.projects.filter(p=>p.officeType!=="sei" && p.designStaff1).map(p=>p.designStaff1.trim());
+  const supNames = state.projects.filter(p=>p.constructionManageStaff).map(p=>p.constructionManageStaff.trim());
+  return { design: buildStaffColorMap(designNames), supervisor: buildStaffColorMap(supNames) };
+}
+function staffDotHtml(name, color){
+  return `<span class="staff-dot" style="background:${color};"></span>${escapeHtml(name)}`;
+}
+function staffSquareHtml(name, color){
+  return `<span class="staff-square" style="background:${color};"></span>${escapeHtml(name)}`;
+}
+
+function groundBadgeHtml(p){
+  if(p.groundImprove==="あり") return '<span class="badge ground-yes" title="地盤改良工事あり">地盤改良あり</span>';
+  if(p.groundImprove==="なし") return '<span class="badge ground-no" title="地盤改良工事なし">地盤改良なし</span>';
+  return "";
+}
+function groundChipHtml(p){
+  if(p.groundImprove==="あり") return '<span class="ground-chip yes">あり</span>';
+  if(p.groundImprove==="なし") return '<span class="ground-chip no">なし</span>';
+  return "";
+}
+
+function markIconsHtml(p){
+  let marks = "";
+  if(p.kengaku) marks += `<span class="mark-icon mark-kengaku" title="見学会">見</span>`;
+  if(p.photoShoot) marks += `<span class="mark-icon mark-photo" title="写真撮影">写</span>`;
+  if(p.videoShoot) marks += `<span class="mark-icon mark-video" title="動画撮影">動</span>`;
+  return marks;
+}
+
+function renderProjectMetaLines(p){
+  const colorMaps = getStaffColorMaps();
+  const roleParts = [];
+  if(p.designStaff1) roleParts.push(`設計担当１: ${staffDotHtml(p.designStaff1.trim(), colorMaps.design.get(p.designStaff1.trim())||"#999")}`);
+  if(p.designStaff2) roleParts.push(`設計担当２: ${staffDotHtml(p.designStaff2.trim(), colorMaps.design.get(p.designStaff2.trim())||"#999")}`);
+  if(p.applicationStaff) roleParts.push(`申請担当: ${escapeHtml(p.applicationStaff)}`);
+  if(p.constructionManageStaff) roleParts.push(`施工管理担当: ${staffSquareHtml(p.constructionManageStaff.trim(), colorMaps.supervisor.get(p.constructionManageStaff.trim())||"#999")}`);
+  if(p.daiku) roleParts.push(`大工: ${escapeHtml(p.daiku)}`);
+  const roles = roleParts.join(" ／ ");
+  const num = timelineNumberById[p.id];
+  return `
+    <div class="p-name">${num?`<span class="tl-num">${num}.</span> `:""}${escapeHtml(p.name)||"(案件名未設定)"}${markIconsHtml(p)} ${isProjectDone(p)?'<span class="badge done">完了</span>':''} ${isProjectLate(p)?'<span class="badge late">完成予定超過</span>':''} ${p.choki==="有"?'<span class="badge">長期優良</span>':p.choki==="省エネ適判"?'<span class="badge eco">省エネ適判</span>':''} ${groundBadgeHtml(p)} ${p.officeType==="sei"?'<span class="badge office">設計事務所</span>':''} ${p.period?`<span class="badge period">${escapeHtml(p.period)}</span>`:''}</div>
+    <div class="p-meta">
+      <span>${escapeHtml(p.address)||"建設地未設定"}</span>
+      <span>${escapeHtml(p.constructionType)}${p.method?" / "+escapeHtml(p.method):""}${p.floors?" / "+escapeHtml(p.floors):""}</span>
+      ${p.startMonth?`<span>▲ 着工予定 ${escapeHtml(p.startMonth)}</span>`:p.startDate?`<span>▲ 着工 ${escapeHtml(p.startDate)}</span>`:""}
+      ${p.deliveryMonth?`<span>▽ 完成予定 ${escapeHtml(p.deliveryMonth)}</span>`:""}
+    </div>
+    ${roles?`<div class="p-meta">${roles}</div>`:""}`;
+}
+
+function renderProjectInfoGrid(p){
+  return `
+    <div class="info-grid">
+      <div><div class="k">ANDPAD案件</div><div class="v">${linkifyValue(p.andpadId)}</div></div>
+      <div><div class="k">資料保存場所</div><div class="v">${linkifyValue(p.storageLocation)}</div></div>
+      <div><div class="k">工法</div><div class="v">${escapeHtml(p.method)||"—"}</div></div>
+      <div><div class="k">階数</div><div class="v">${escapeHtml(p.floors)||"—"}</div></div>
+    </div>`;
+}
+
+function renderFinancialGrid(p){
+  const hasFin = (Number(p.contractAmount)||0) > 0;
+  if(!hasFin) return "";
+  const cr = profitRate(p.contractAmount, p.contractCost);
+  const fr = profitRate(p.completeAmount, p.completeCost);
+  return `
+    <div class="fin-grid">
+      <div><div class="k">契約金額（税抜）</div><div class="v">${fmtYen(p.contractAmount)}</div></div>
+      <div><div class="k">契約原価</div><div class="v">${fmtYen(p.contractCost)}</div></div>
+      <div><div class="k">契約時粗利率</div><div class="v">${rateBadgeHtml(cr)}</div></div>
+      <div><div class="k">完成金額（税抜）</div><div class="v">${p.completeAmount?fmtYen(p.completeAmount):"—"}</div></div>
+      <div><div class="k">完成原価</div><div class="v">${p.completeAmount?fmtYen(p.completeCost):"—"}</div></div>
+      <div><div class="k">完成時粗利率</div><div class="v">${p.completeAmount?rateBadgeHtml(fr):"—"}</div></div>
+      ${p.subsidy?`<div><div class="k">補助金</div><div class="v" style="font-family:inherit;font-weight:500;">${escapeHtml(p.subsidy)}</div></div>`:""}
+      ${p.note?`<div><div class="k">備考</div><div class="v" style="font-family:inherit;font-weight:500;">${escapeHtml(p.note)}</div></div>`:""}
+    </div>`;
+}
+
+function renderProjectCard(p){
+  const open = openProjectIds.has(p.id);
+  const progress = projectProgress(p);
+  return `
+  <div class="project-card ${isProjectDone(p)?'is-done':''}" data-project="${p.id}">
+    <div class="p-head" data-toggle="${p.id}">
+      <div>
+        ${renderProjectMetaLines(p)}
+        <div class="p-progress"><div style="width:${progress}%"></div></div>
+      </div>
+      <div class="p-actions">
+        <button class="icon" data-move-up="${p.id}" title="上へ移動">⬆</button>
+        <button class="icon" data-move-down="${p.id}" title="下へ移動">⬇</button>
+        <button class="ghost small" data-edit="${p.id}">編集</button>
+        <button class="icon" data-toggle-btn="${p.id}">${open?"▲":"▼"}</button>
+      </div>
+    </div>
+    <div class="p-body ${open?'open':''}" id="body-${p.id}">
+      ${renderProjectInfoGrid(p)}
+      <div class="section-label" style="margin-top:0;">
+        <span class="num">02</span><span class="txt">タイムライン & タスク入力</span>
+        <span class="count">${p.tasks.filter(t=>t.status==='完了').length}/${p.tasks.length} 完了</span>
+      </div>
+      ${(()=>{ const displayTasks = p.tasks.filter(t=>t.name!=="着工日"); return displayTasks.length===0
+        ? '<div class="no-task-note">工程タスクはまだ登録されていません。下のボタンから追加できます。</div>'
+        : renderGanttHtml(buildGanttRowsForTaskList(displayTasks), 6, {detailed:true, minForwardDays:150}) + renderTaskTable(p, displayTasks); })()}
+      <div class="add-task-row">
+        <button class="ghost small" data-add-task="${p.id}">＋ タスク行を追加</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function buildGanttRowsForTaskList(tasks){
+  const rows = [];
+  tasks.forEach(t=>{
+    const color = statusColor(t.status);
+    if(t.start && t.complete){
+      rows.push({label:t.name, taskId:t.id, segments:[{startDate:parseYMD(t.start), endDate:parseYMD(t.complete), color, title:`${t.name}(${t.status}) ${t.start}〜${t.complete}`, milestone:false}]});
+    }else if(t.start){
+      rows.push({label:t.name, taskId:t.id, segments:[{startDate:parseYMD(t.start), endDate:null, color, title:`${t.name}(${t.status}) 着手:${t.start}`, milestone:true}]});
+    }else if(t.complete){
+      rows.push({label:t.name, taskId:t.id, segments:[{startDate:parseYMD(t.complete), endDate:null, color, title:`${t.name}(${t.status}) 完了:${t.complete}`, milestone:true}]});
+    }
+  });
+  return rows;
+}
+
+function statusRowClass(status){
+  if(status==="完了") return "row-done";
+  if(status==="確認待ち") return "row-review";
+  if(status==="保留") return "row-hold";
+  if(status && status.indexOf("進行中")===0) return "row-progress";
+  return "row-notstarted";
+}
+
+function isOverdue(dateStr, status){
+  if(!dateStr || status==="完了") return false;
+  const d = parseYMD(dateStr);
+  if(!d) return false;
+  const today = new Date(); today.setHours(0,0,0,0);
+  return d < today;
+}
+
+function renderTaskRow(p, t){
+  const overdue = isOverdue(t.complete, t.status);
+  return `
+    <tr class="${statusRowClass(t.status)} ${overdue?'overdue':''}" data-task="${t.id}" data-project="${p.id}">
+      <td class="drag-handle-cell"><span class="drag-handle" draggable="true" data-drag-task="${t.id}" data-drag-project="${p.id}" title="ドラッグして並び替え">⠿</span></td>
+      <td><input type="text" value="${escapeHtml(t.name)}" data-field="name" style="min-width:130px;"></td>
+      <td><input type="text" value="${escapeHtml(t.assignee)}" data-field="assignee" list="taskAssigneeList" style="width:90px;"></td>
+      <td>
+        <select data-field="status">
+          ${(STATUS_OPTIONS.includes(t.status)||!t.status ? STATUS_OPTIONS : [t.status, ...STATUS_OPTIONS]).map(s=>`<option value="${escapeHtml(s)}" ${t.status===s?'selected':''}>${escapeHtml(s)}</option>`).join("")}
+        </select>
+      </td>
+      <td><input type="text" value="${escapeHtml(t.notes)}" data-field="notes" style="min-width:180px;"></td>
+      <td class="date-td"><div class="date-cell"><input type="text" class="date-md-input" value="${monthDayDisplay(t.start)}" data-field="start" data-full="${escapeHtml(t.start)}" placeholder="月/日"><button type="button" class="cal-btn" data-cal-field="start" data-cal-task="${t.id}" data-cal-project="${p.id}" title="カレンダーから選択">📅</button></div></td>
+      <td class="date-td"><div class="date-cell"><input type="text" class="date-md-input ${overdue?'overdue-input':''}" value="${monthDayDisplay(t.complete)}" data-field="complete" data-full="${escapeHtml(t.complete)}" placeholder="月/日" title="${overdue?'完了予定日を過ぎています':''}"><button type="button" class="cal-btn" data-cal-field="complete" data-cal-task="${t.id}" data-cal-project="${p.id}" title="カレンダーから選択">📅</button></div></td>
+      <td class="task-row-actions">${overdue?'<span class="overdue-flag" title="期限切れ">⚠</span>':''}<button class="icon" data-del-task="${t.id}" data-project="${p.id}" title="削除">✕</button></td>
+    </tr>`;
+}
+
+let expandedDoneTasks = new Set(); // 完了済みタスクを展開表示している案件IDの集合
+
+function renderTaskTable(p, taskList){
+  const list = taskList || p.tasks;
+  const active = list.filter(t=>t.status!=="完了");
+  const done = list.filter(t=>t.status==="完了");
+  const activeRows = active.map(t=>renderTaskRow(p,t)).join("");
+  const doneOpen = expandedDoneTasks.has(p.id);
+  const doneToggleRow = done.length===0 ? "" : `
+    <tr class="done-toggle-row" data-toggle-done-tasks="${p.id}" style="cursor:pointer;">
+      <td colspan="8">完了済みタスク ${done.length}件 ${doneOpen?"▲":"▼"}</td>
+    </tr>`;
+  const doneRows = doneOpen ? done.map(t=>renderTaskRow(p,t)).join("") : "";
+  return `
+  <table class="task-table">
+    <thead><tr>
+      <th></th><th>タスク</th><th>担当者</th><th>状況</th><th>備考</th><th>着手</th><th>完了</th><th></th>
+    </tr></thead>
+    <tbody>${activeRows}${doneToggleRow}${doneRows}</tbody>
+  </table>`;
+}
+
+function renderStaffView(name){
+  // タブは「設計担当１」に登録された物件を絞り込むためのもの。
+  // 中身(タスク表・タイムライン)はその案件の担当者を問わず全タスクを表示する。
+  const projects = state.projects.filter(p=>p.designStaff1 && p.designStaff1.trim()===name);
+  const ongoingProjects = projects.filter(p=>!isProjectDone(p)).sort((a,b)=>(a.sortOrder||0)-(b.sortOrder||0));
+  const orderedProjects = [
+    ...ongoingProjects,
+    ...projects.filter(p=>isProjectDone(p)).sort((a,b)=>(a.sortOrder||0)-(b.sortOrder||0))
+  ];
+  const totalTasks = projects.reduce((sum,p)=>sum+p.tasks.length,0);
+  const notDone = projects.reduce((sum,p)=>sum+p.tasks.filter(t=>t.status!=="完了").length,0);
+
+  let html = `
+    <div class="section-label"><span class="num">01</span><span class="txt">${escapeHtml(name)} さんの案件タイムライン(全体・進行中のみ)</span><span class="count">${ongoingProjects.length}件</span></div>
+    ${ganttLegendHtml()}
+    ${renderGanttHtml(buildProjectGanttRows(ongoingProjects), 6)}
+    <div class="section-label"><span class="num">02</span><span class="txt">${escapeHtml(name)} さんの担当物件</span><span class="count">${projects.length}件</span></div>
+    <div class="staff-summary">
+      <div class="staff-stat"><div class="num">${projects.length}</div>担当物件数</div>
+      <div class="staff-stat"><div class="num">${totalTasks}</div>全タスク数</div>
+      <div class="staff-stat"><div class="num">${notDone}</div>未完了</div>
+    </div>
+    ${ganttLegendHtml()}`;
+
+  if(orderedProjects.length===0){
+    html += `<div class="empty-state">設計担当１・設計担当２に登録されている案件はまだありません。案件の編集画面で登録してください。</div>`;
+  }else{
+    // 案件(お客様)ごとに「案件情報」「バーチャート」「タスク入力表(全タスク)」を同じ画面にまとめて表示。
+    orderedProjects.forEach(p=>{
+      html += `
+        <div class="staff-group-block">
+          <div class="staff-group-header" data-jump="${p.id}" style="cursor:pointer;">
+            <span>${escapeHtml(p.name)||"(案件名未設定)"}${isProjectDone(p)?' <span class="badge done">完了</span>':''}</span><span class="cnt">${p.tasks.length}件 ・ 案件を開く &rsaquo;</span>
+          </div>
+          <div style="padding:10px 14px 4px 14px;background:var(--white);border:1px solid var(--line);border-top:none;">
+            ${renderProjectMetaLines(p)}
+            ${renderFinancialGrid(p)}
+            ${renderProjectInfoGrid(p)}
+          </div>
+        </div>
+        ${p.tasks.length===0?'<div class="no-task-note">工程タスクはまだ登録されていません。</div>':renderGanttHtml(buildGanttRowsForTaskList(p.tasks), 10, {detailed:true})}
+        ${renderTaskTable(p, p.tasks)}`;
+    });
+  }
+
+  const roleProjects = state.projects.filter(p=>
+    !projects.includes(p) && ROLE_FIELDS.some(r=>p[r.key] && p[r.key].trim()===name)
+  );
+  html += `<div class="section-label"><span class="num">04</span><span class="txt">関連案件(その他の担当役割)</span><span class="count">${roleProjects.length}件</span></div>`;
+  if(roleProjects.length===0){
+    html += `<div class="empty-state">上記以外に、申請担当・施工管理担当として登録されている案件はありません。</div>`;
+  }else{
+    html += roleProjects.map(p=>{
+      const roles = ROLE_FIELDS.filter(r=>p[r.key] && p[r.key].trim()===name).map(r=>r.label).join("・");
+      return `<div class="role-card"><div><strong>${escapeHtml(p.name)||"(案件名未設定)"}</strong> <span style="color:var(--text-muted);">${escapeHtml(p.address)||""}</span></div><div><span class="badge">${roles}</span></div></div>`;
+    }).join("");
+  }
+
+  html += `<datalist id="staffList2"></datalist>`;
+  return html;
+}
+
+/* ===================== イベント: 全体タブ ===================== */
+function bindOverviewEvents(){
+  const main = document.getElementById("mainArea");
+  main.querySelectorAll("[data-subview]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const target = btn.dataset.subview;
+      if(target==="table" && SALES_PASSWORD && !salesUnlocked){
+        openSalesAuthModal();
+        return;
+      }
+      periodSubView = target;
+      renderMain();
+    });
+  });
+  main.querySelectorAll("[data-staff-filter]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{ periodStaffFilter = btn.dataset.staffFilter; renderMain(); });
+  });
+  main.querySelectorAll("tr[data-jump]").forEach(tr=>{
+    tr.addEventListener("click", ()=>jumpToProject(tr.dataset.jump));
+  });
+  const addBtn = document.getElementById("btnAddProject");
+  if(addBtn) addBtn.addEventListener("click", ()=>openProjectModal(null, addBtn.dataset.defaultPeriod));
+
+  const doneToggle = main.querySelector("[data-toggle-done]");
+  if(doneToggle) doneToggle.addEventListener("click", ()=>{
+    completedSectionOpen = !completedSectionOpen;
+    renderMain();
+  });
+
+  main.querySelectorAll("[data-toggle]").forEach(el=>{
+    el.addEventListener("click", (e)=>{
+      if(e.target.closest("[data-edit]")) return;
+      const id = el.dataset.toggle;
+      if(openProjectIds.has(id)) openProjectIds.delete(id); else openProjectIds.add(id);
+      renderMain();
+    });
+  });
+  main.querySelectorAll("[data-edit]").forEach(el=>{
+    el.addEventListener("click",(e)=>{ e.stopPropagation(); openProjectModal(el.dataset.edit); });
+  });
+  main.querySelectorAll("[data-move-up]").forEach(el=>{
+    el.addEventListener("click",(e)=>{ e.stopPropagation(); moveProject(el.dataset.moveUp, -1); });
+  });
+  main.querySelectorAll("[data-move-down]").forEach(el=>{
+    el.addEventListener("click",(e)=>{ e.stopPropagation(); moveProject(el.dataset.moveDown, 1); });
+  });
+  main.querySelectorAll("[data-add-task]").forEach(el=>{
+    el.addEventListener("click",()=>{
+      const p = findProject(el.dataset.addTask);
+      p.tasks.push({id:uid(), name:"", assignee:"", status:"未着手", notes:"", start:"", complete:""});
+      openProjectIds.add(p.id);
+      markDirty(p.id); renderAll();
+    });
+  });
+  bindTaskTableEditEvents(main);
+  bindGanttEvents(main);
+}
+
+function openDatePicker(currentValue, onPick){
+  const inp = document.createElement("input");
+  inp.type = "date";
+  inp.style.position = "fixed";
+  inp.style.left = "-9999px";
+  inp.style.top = "0";
+  if(currentValue) inp.value = currentValue;
+  document.body.appendChild(inp);
+  let done = false;
+  inp.addEventListener("change", ()=>{
+    done = true;
+    onPick(inp.value);
+    if(document.body.contains(inp)) document.body.removeChild(inp);
+  });
+  inp.addEventListener("blur", ()=>{
+    setTimeout(()=>{ if(!done && document.body.contains(inp)) document.body.removeChild(inp); }, 300);
+  });
+  if(inp.showPicker){ inp.showPicker(); } else { inp.click(); inp.focus(); }
+}
+
+function bindTaskTableEditEvents(main){
+  main.querySelectorAll("[data-cal-field]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const p = findProject(btn.dataset.calProject);
+      const t = p && p.tasks.find(x=>x.id===btn.dataset.calTask);
+      if(!t) return;
+      const field = btn.dataset.calField;
+      openDatePicker(t[field], (val)=>{
+        t[field] = val;
+        markDirty(p.id);
+        renderAll();
+      });
+    });
+  });
+  // タスク行のドラッグ&ドロップ並び替え
+  let draggingTaskId = null;
+  main.querySelectorAll("[data-drag-task]").forEach(handle=>{
+    handle.addEventListener("dragstart",(e)=>{
+      draggingTaskId = handle.dataset.dragTask;
+      e.dataTransfer.effectAllowed = "move";
+    });
+  });
+  main.querySelectorAll("table.task-table tr[data-task]").forEach(row=>{
+    row.addEventListener("dragover",(e)=>{
+      if(!draggingTaskId || row.dataset.task===draggingTaskId) return;
+      e.preventDefault();
+      row.classList.add("drag-over");
+    });
+    row.addEventListener("dragleave",()=>{ row.classList.remove("drag-over"); });
+    row.addEventListener("drop",(e)=>{
+      e.preventDefault();
+      row.classList.remove("drag-over");
+      const targetTaskId = row.dataset.task;
+      const projectId = row.dataset.project;
+      if(!draggingTaskId || draggingTaskId===targetTaskId) return;
+      const p = findProject(projectId);
+      if(!p) return;
+      const fromIdx = p.tasks.findIndex(t=>t.id===draggingTaskId);
+      const toIdx = p.tasks.findIndex(t=>t.id===targetTaskId);
+      if(fromIdx===-1 || toIdx===-1) return;
+      const [moved] = p.tasks.splice(fromIdx,1);
+      p.tasks.splice(p.tasks.findIndex(t=>t.id===targetTaskId), 0, moved);
+      draggingTaskId = null;
+      markDirty(p.id);
+      renderAll();
+    });
+  });
+
+  main.querySelectorAll("[data-toggle-done-tasks]").forEach(row=>{
+    row.addEventListener("click", ()=>{
+      const id = row.dataset.toggleDoneTasks;
+      if(expandedDoneTasks.has(id)) expandedDoneTasks.delete(id);
+      else expandedDoneTasks.add(id);
+      renderAll();
+    });
+  });
+  main.querySelectorAll("[data-del-task]").forEach(el=>{
+    el.addEventListener("click",()=>{
+      const p = findProject(el.dataset.project);
+      p.tasks = p.tasks.filter(t=>t.id!==el.dataset.delTask);
+      markDirty(p.id); renderAll();
+    });
+  });
+  main.querySelectorAll("tr[data-task]").forEach(row=>{
+    row.querySelectorAll("[data-field]").forEach(inp=>{
+      inp.addEventListener("change",()=>{
+        const p = findProject(row.dataset.project);
+        const t = p.tasks.find(x=>x.id===row.dataset.task);
+        if(inp.classList.contains("date-md-input")){
+          const prevFull = inp.dataset.full || t[inp.dataset.field];
+          const parsed = parseMonthDayInput(inp.value, prevFull, p.startDate);
+          if(parsed===null){
+            alert("日付は「月/日」の形式で入力してください(例: 8/24)");
+            inp.value = monthDayDisplay(t[inp.dataset.field]);
+            return;
+          }
+          t[inp.dataset.field] = parsed;
+          inp.dataset.full = parsed;
+        }else{
+          t[inp.dataset.field] = inp.value;
+        }
+        markDirty(p.id);
+        if(inp.dataset.field==="status" || inp.dataset.field==="start" || inp.dataset.field==="complete" || inp.dataset.field==="assignee"){
+          renderAll();
+        }
+      });
+    });
+  });
+  // 担当者オートコンプリート用datalist
+  ensureStaffDatalist();
+}
+
+function bindStaffEvents(){
+  const main = document.getElementById("mainArea");
+  main.querySelectorAll("[data-jump]").forEach(el=>{
+    el.addEventListener("click",()=>{ jumpToProject(el.dataset.jump); });
+  });
+  bindTaskTableEditEvents(main);
+  bindGanttEvents(main);
+}
+
+function ensureStaffDatalist(){
+  let dl = document.getElementById("staffList");
+  if(!dl){
+    dl = document.createElement("datalist");
+    dl.id = "staffList";
+    document.body.appendChild(dl);
+  }
+  dl.innerHTML = allPeopleNames().map(n=>`<option value="${escapeHtml(n)}">`).join("");
+
+  ensureFixedDatalist("methodList", ["在来工法","SE構法"]);
+  ensureFixedDatalist("floorsList", ["平屋","2階建て","3階建て"]);
+  ensureFixedDatalist("designStaffList", ["北爪俊之","星野武由","山﨑恵美","関彩香","島田亜美","宮田峻誠"]);
+  ensureFixedDatalist("applicationStaffList", ["細野静恵","宮田峻誠"]);
+  ensureFixedDatalist("constructionStaffList", ["小林豊","高井貴信","小林克雄","大塚将太","井上玲央","齋綾司"]);
+  ensureFixedDatalist("taskAssigneeList", ["北爪俊之","星野武由","細野静恵","山﨑恵美","島田亜美","宮田峻誠","関彩香","髙橋涼子","関敏孝"]);
+
+  // 設計事務所名: 固定の初期リスト + 既存データにある事務所名(データが空でも候補が出るように固定分を必ず含める)
+  const KNOWN_OFFICES = ["アトリエN","デザイン工房光","尾関設計","福島設計","磯貝設計","深山知子建築設計事務所"];
+  const officeNamesFromData = state.projects.filter(p=>p.officeType==="sei" && p.designStaff1).map(p=>p.designStaff1.trim());
+  const officeNames = Array.from(new Set([...KNOWN_OFFICES, ...officeNamesFromData]));
+  ensureFixedDatalist("designOfficeList", officeNames);
+}
+
+function ensureFixedDatalist(id, options){
+  let dl = document.getElementById(id);
+  if(!dl){
+    dl = document.createElement("datalist");
+    dl.id = id;
+    document.body.appendChild(dl);
+  }
+  dl.innerHTML = options.map(o=>`<option value="${escapeHtml(o)}">`).join("");
+}
+
+/* ===================== 案件編集モーダル ===================== */
+const PROJECT_FIELDS = [
+  {key:"name", label:"プロジェクト名", type:"text", full:true},
+  {key:"projectStatus", label:"案件ステータス", type:"select", options:["進行中","完了"]},
+  {key:"address", label:"建設地", type:"text", full:true},
+  {key:"floorArea", label:"延床面積（坪）", type:"number"},
+  {key:"period", label:"期", type:"select", options:["47期 2024.7～2025.6","48期 2025.7～2026.6","49期 2026.7～2027.6","50期 2027.7～2028.6"]},
+  {key:"officeType", label:"設計事務所案件(設計担当に事務所名を入れている場合はチェック)", type:"checkbox", trueValue:"sei", falseValue:"kan", full:true},
+  {key:"kengaku", label:"見学会", type:"checkbox", trueValue:"yes", falseValue:""},
+  {key:"photoShoot", label:"写真撮影", type:"checkbox", trueValue:"yes", falseValue:""},
+  {key:"videoShoot", label:"動画撮影", type:"checkbox", trueValue:"yes", falseValue:""},
+  {key:"constructionType", label:"工事種別", type:"text"},
+  {key:"andpadId", label:"ANDPAD案件", type:"text"},
+  {key:"storageLocation", label:"資料保存場所", type:"text", full:true},
+  {key:"method", label:"工法", type:"text"},
+  {key:"floors", label:"階数", type:"text"},
+  {key:"choki", label:"長期優良住宅", type:"select", options:["有","無","省エネ適判"]},
+  {key:"groundImprove", label:"地盤改良工事", type:"select", options:["","あり","なし"]},
+  {key:"designStaff1", label:"設計担当１", type:"text"},
+  {key:"designStaff2", label:"設計担当２", type:"text"},
+  {key:"applicationStaff", label:"申請担当", type:"text"},
+  {key:"constructionManageStaff", label:"施工管理担当", type:"text"},
+  {key:"daiku", label:"大工", type:"text"},
+  {key:"startMonth", label:"着工予定", type:"text"},
+  {key:"deliveryMonth", label:"完成月", type:"text"},
+  {key:"contractAmount", label:"契約金額（税抜）", type:"number"},
+  {key:"contractCost", label:"契約原価", type:"number"},
+  {key:"completeAmount", label:"完成金額（税抜）", type:"number"},
+  {key:"completeCost", label:"完成原価", type:"number"},
+  {key:"subsidy", label:"補助金", type:"text"},
+  {key:"note", label:"備考", type:"text", full:true}
+];
+let editingProjectId = null;
+
+function openProjectModal(id, defaultPeriod){
+  editingProjectId = id;
+  const p = id ? findProject(id) : newProject();
+  if(!id && defaultPeriod) p.period = defaultPeriod;
+  document.getElementById("projectModalTitle").textContent = id ? "案件を編集" : "案件を追加";
+  document.getElementById("btnDeleteProject").style.display = id ? "inline-block" : "none";
+  const form = document.getElementById("projectForm");
+  form.innerHTML = PROJECT_FIELDS.map(f=>{
+    const val = escapeHtml(p[f.key]||"");
+    let input;
+    const comboList = {
+      method:"methodList", floors:"floorsList",
+      designStaff1:"designStaffList", designStaff2:"designStaffList", applicationStaff:"applicationStaffList",
+      constructionManageStaff:"constructionStaffList"
+    }[f.key];
+    if(f.type==="select"){
+      input = `<select data-key="${f.key}">${f.options.map(o=>`<option value="${o}" ${p[f.key]===o?'selected':''}>${o}</option>`).join("")}</select>`;
+    }else if(f.type==="checkbox"){
+      input = `<input type="checkbox" data-key="${f.key}" data-checkbox-true="${f.trueValue}" data-checkbox-false="${f.falseValue}" style="width:auto;" ${p[f.key]===f.trueValue?'checked':''}>`;
+    }else{
+      input = `<input type="${f.type}" data-key="${f.key}" value="${val}" list="${comboList||''}">`;
+    }
+    const extra = (f.key==="contractCost") ? `<div class="k" id="modalContractRate" style="margin-top:4px;"></div>` : (f.key==="completeCost") ? `<div class="k" id="modalCompleteRate" style="margin-top:4px;"></div>` : "";
+    return f.type==="checkbox"
+      ? `<div class="field" style="${f.full?'grid-column:1/-1;':''}"><label style="display:flex;align-items:center;gap:6px;">${input}${f.label}</label></div>`
+      : `<div class="field" style="${f.full?'grid-column:1/-1;':''}"><label>${f.label}</label>${input}${extra}</div>`;
+  }).join("");
+  form.dataset.tempId = p.id;
+  form._tempProject = p;
+  document.getElementById("projectModalBackdrop").classList.add("open");
+  ensureStaffDatalist();
+  updateModalRatePreview();
+  form.querySelectorAll('[data-key="contractAmount"],[data-key="contractCost"],[data-key="completeAmount"],[data-key="completeCost"]').forEach(el=>{
+    el.addEventListener("input", updateModalRatePreview);
+  });
+
+  // 「設計事務所案件」チェックの状態に応じて、設計担当欄の候補リストを切り替える
+  const officeCheckbox = form.querySelector('[data-key="officeType"]');
+  const designInputs = [form.querySelector('[data-key="designStaff1"]'), form.querySelector('[data-key="designStaff2"]')];
+  function updateDesignList(){
+    const isOffice = officeCheckbox && officeCheckbox.checked;
+    designInputs.forEach(el=>{ if(el) el.setAttribute("list", isOffice ? "designOfficeList" : "designStaffList"); });
+  }
+  if(officeCheckbox){
+    officeCheckbox.addEventListener("change", updateDesignList);
+    updateDesignList();
+  }
+}
+function updateModalRatePreview(){
+  const form = document.getElementById("projectForm");
+  const get = k=>Number(form.querySelector(`[data-key="${k}"]`)?.value)||0;
+  const cr = profitRate(get("contractAmount"), get("contractCost"));
+  const fr = profitRate(get("completeAmount"), get("completeCost"));
+  const crEl = document.getElementById("modalContractRate");
+  const frEl = document.getElementById("modalCompleteRate");
+  if(crEl) crEl.innerHTML = "契約時粗利率: " + rateBadgeHtml(cr);
+  if(frEl) frEl.innerHTML = "完成時粗利率: " + rateBadgeHtml(fr);
+}
+function closeProjectModal(){
+  document.getElementById("projectModalBackdrop").classList.remove("open");
+  editingProjectId = null;
+}
+function saveProjectModal(){
+  const form = document.getElementById("projectForm");
+  const p = form._tempProject;
+  form.querySelectorAll("[data-key]").forEach(el=>{
+    if(el.type==="checkbox"){
+      p[el.dataset.key] = el.checked ? el.dataset.checkboxTrue : el.dataset.checkboxFalse;
+    }else{
+      p[el.dataset.key] = el.value;
+    }
+  });
+  if(!editingProjectId){
+    state.projects.push(p);
+  }else{
+    const idx = state.projects.findIndex(x=>x.id===editingProjectId);
+    state.projects[idx] = Object.assign(state.projects[idx], p);
+  }
+  markDirty(p.id);
+  closeProjectModal();
+  renderAll();
+}
+function deleteProjectModal(){
+  if(!editingProjectId) return;
+  if(!confirm("この案件を削除します。よろしいですか？")) return;
+  state.projects = state.projects.filter(p=>p.id!==editingProjectId);
+  markDirty();
+  closeProjectModal();
+  renderAll();
+}
+
+/* ===================== 設定モーダル ===================== */
+function openSettingsModal(){
+  document.getElementById("setOwner").value = settings.owner||"";
+  document.getElementById("setRepo").value = settings.repo||"";
+  document.getElementById("setPath").value = settings.path||"";
+  document.getElementById("setToken").value = settings.token||"";
+  document.getElementById("setSheetUrl").value = (state && state.sheetCsvUrl) || "";
+  document.getElementById("settingsModalBackdrop").classList.add("open");
+}
+function closeSettingsModal(){
+  document.getElementById("settingsModalBackdrop").classList.remove("open");
+}
+
+function openSalesAuthModal(){
+  document.getElementById("salesAuthInput").value = "";
+  document.getElementById("salesAuthErr").style.display = "none";
+  document.getElementById("salesAuthModalBackdrop").classList.add("open");
+  setTimeout(()=>document.getElementById("salesAuthInput").focus(), 50);
+}
+function closeSalesAuthModal(){
+  document.getElementById("salesAuthModalBackdrop").classList.remove("open");
+}
+function submitSalesAuth(){
+  const input = document.getElementById("salesAuthInput").value;
+  if(input === SALES_PASSWORD){
+    salesUnlocked = true;
+    closeSalesAuthModal();
+    periodSubView = "table";
+    renderMain();
+  }else{
+    document.getElementById("salesAuthErr").style.display = "block";
+  }
+}
+function saveSettingsModal(){
+  settings = {
+    owner: document.getElementById("setOwner").value.trim(),
+    repo: document.getElementById("setRepo").value.trim(),
+    path: document.getElementById("setPath").value.trim() || "kotei-kanri-data.json",
+    token: document.getElementById("setToken").value.trim()
+  };
+  saveSettings(settings);
+  const newSheetUrl = document.getElementById("setSheetUrl").value.trim();
+  if(newSheetUrl !== getSheetUrl()){
+    if(newSheetUrl) state.sheetCsvUrl = newSheetUrl; else delete state.sheetCsvUrl;
+    markDirty();
+  }
+  ensureSheetSync();
+  closeSettingsModal();
+  pullFromRemote(false);
+}
+
+/* ===================== 初期化 ===================== */
+function init(){
+  loadLocal();
+  renderAll();
+
+  const scrollTopBtn = document.getElementById("btnScrollTop");
+  window.addEventListener("scroll", ()=>{
+    scrollTopBtn.style.display = window.scrollY > 300 ? "block" : "none";
+  });
+  scrollTopBtn.addEventListener("click", ()=>{
+    window.scrollTo({top:0, behavior:"smooth"});
+  });
+
+  document.getElementById("btnPull").addEventListener("click", ()=>pullFromRemote(true));
+  document.getElementById("btnPush").addEventListener("click", ()=>pushToRemote());
+  document.getElementById("btnSettings").addEventListener("click", openSettingsModal);
+  document.getElementById("btnCancelSettings").addEventListener("click", closeSettingsModal);
+  document.getElementById("btnSaveSettings").addEventListener("click", saveSettingsModal);
+  document.getElementById("btnCancelSalesAuth").addEventListener("click", closeSalesAuthModal);
+  document.getElementById("btnSalesAuthOk").addEventListener("click", submitSalesAuth);
+  document.getElementById("salesAuthInput").addEventListener("keydown", (e)=>{
+    if(e.key==="Enter") submitSalesAuth();
+  });
+  document.getElementById("btnResetLocal").addEventListener("click", ()=>{
+    if(confirm("この端末に保存されている変更内容をすべて消して、GitHubから最新のデータを読み込み直します。よろしいですか？")){
+      localStorage.removeItem(STORAGE_KEY);
+      location.reload();
+    }
+  });
+  document.getElementById("sheetCsvFile").addEventListener("change", async (e)=>{
+    const f = e.target.files[0];
+    if(!f) return;
+    const r = applySupervisorsFromSheet(await f.text());
+    document.getElementById("sheetResult").textContent = sheetResultText(r);
+    e.target.value = "";
+  });
+  ensureSheetSync();
+  document.getElementById("importFile").addEventListener("change", (e)=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try{
+        const parsed = JSON.parse(reader.result);
+        if(!parsed || !Array.isArray(parsed.projects)) throw new Error("形式が不正です");
+        if(!confirm(`${parsed.projects.length}件の案件データを読み込みます。現在の内容は置き換えられます。よろしいですか？`)) return;
+        state = parsed;
+        markDirty();
+        renderAll();
+        alert("読み込みました。内容を確認し、必要であれば「保存して同期」を押してください。");
+      }catch(err){
+        alert("読み込みに失敗しました: "+err.message);
+      }
+    };
+    reader.readAsText(file, "utf-8");
+  });
+  document.getElementById("btnCancelProject").addEventListener("click", closeProjectModal);
+  document.getElementById("btnSaveProject").addEventListener("click", saveProjectModal);
+  document.getElementById("btnDeleteProject").addEventListener("click", deleteProjectModal);
+
+  if(localStorage.getItem(SKIP_AUTOPULL_KEY)){
+    localStorage.removeItem(SKIP_AUTOPULL_KEY);
+    setSyncStatus("", "リセット直後のため自動取得をスキップしました(必要なら「保存して同期」または⚙→更新を取得)");
+  }else if(githubConfigured()){
+    pullFromRemote(false);
+  }else{
+    setSyncStatus("", "未設定(⚙で設定)");
+  }
+
+  // 定期的にリモートの更新を確認し、あれば自動で取り込む(自分が編集中の内容は案件ごとに守られる)
+  setInterval(async ()=>{
+    if(!githubConfigured()) return;
+    try{
+      const res = await githubGetFile();
+      if(res.exists && remoteSha && res.sha !== remoteSha){
+        const remoteProjects = (res.data && Array.isArray(res.data.projects)) ? res.data.projects : [];
+        state.projects = mergeProjectsByUpdatedAt(state.projects, remoteProjects);
+        if(res.data && res.data.sheetCsvUrl && !state.sheetCsvUrl) state.sheetCsvUrl = res.data.sheetCsvUrl;
+        remoteSha = res.sha;
+        saveLocal();
+        renderAll();
+        ensureSheetSync();
+        setSyncStatus("ok", "他の人の更新を自動で反映しました "+new Date().toLocaleTimeString("ja-JP"));
+      }
+    }catch(e){ /* サイレント */ }
+  }, 45000);
+}
+
+init();
+})();
+</script>
+</body>
+</html>
