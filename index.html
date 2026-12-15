@@ -457,6 +457,31 @@
     header.app-header{padding:14px 16px;}
     main{padding:16px 16px 70px 16px;}
   }
+  /* ===== 部の進捗 ===== */
+  .pg-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 16px;}
+  .pg-card{border:1px solid var(--line);background:var(--white);border-radius:var(--radius);padding:10px 12px;cursor:pointer;text-align:left;color:var(--charcoal);}
+  .pg-card:hover{background:var(--cream-dark);color:var(--charcoal);}
+  .pg-card.on{outline:2px solid var(--wood);}
+  .pg-card .l{font-size:12px;color:var(--text-muted);}
+  .pg-card .n{font-size:26px;font-weight:600;font-family:var(--num-font);}
+  .pg-card.late .n{color:var(--danger);} .pg-card.risk .n{color:#B5832A;}
+  .pg-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;}
+  .pg-filter button{font-size:12px;padding:4px 10px;}
+  .pg-filter button.on{background:var(--charcoal);color:var(--cream);}
+  table.pg-table{width:100%;border-collapse:collapse;background:var(--white);font-size:13px;margin-bottom:18px;}
+  table.pg-table th{font-weight:400;color:var(--text-muted);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);font-size:12px;}
+  table.pg-table td{padding:7px 8px;border-bottom:1px solid var(--cream-dark);vertical-align:top;}
+  table.pg-table tr.jump{cursor:pointer;} table.pg-table tr.jump:hover td{background:var(--cream);}
+  .pg-b{display:inline-block;font-size:11px;padding:1px 7px;border-radius:3px;margin:0 4px 2px 0;white-space:nowrap;}
+  .pg-b.late{background:#F3DCD5;color:#7E3524;} .pg-b.risk{background:#F6E7C8;color:#6E4F12;}
+  .pg-b.warn{background:#F6E7C8;color:#6E4F12;} .pg-b.slip{background:#E8E2D6;color:#4F473A;}
+  .pg-b.stale{background:#E8E2D6;color:#4F473A;} .pg-b.ok{background:#DDE8DA;color:#3B5A3B;}
+  .pg-bars{display:grid;grid-template-columns:110px 1fr 170px;gap:6px 10px;align-items:center;font-size:12px;background:var(--white);border:1px solid var(--line);padding:12px;border-radius:var(--radius);}
+  .pg-bar{display:flex;height:12px;background:var(--cream-dark);border-radius:2px;overflow:hidden;}
+  .pg-bar span{display:block;height:100%;}
+  .pg-note{font-size:12px;color:var(--text-muted);margin:-6px 0 14px;}
+  .task-judge{font-size:11px;margin-right:4px;cursor:help;}
+  @media (max-width:700px){.pg-cards{grid-template-columns:repeat(2,minmax(0,1fr));}}
 </style>
 </head>
 <body>
@@ -669,7 +694,7 @@ let state = {
   projects: []
 };
 let remoteSha = null;       // 直近取得したリモートのsha(競合検知用)
-let activeTab = "overview"; // "overview" | "staff:<name>" | "settings"(未使用)
+let activeTab = "progress"; // "overview" | "staff:<name>" | "settings"(未使用)
 let dirty = false;          // ローカル未保存(未pushする変更)あり
 let openProjectIds = new Set(); // カード開閉状態
 let completedSectionOpen = false; // 「完了した案件」セクションの開閉状態
@@ -1413,6 +1438,239 @@ function projectProgress(p){
   return Math.round(done/total*100);
 }
 
+/* ===================== 部の進捗(遅れの早期発見) ===================== */
+// 未更新の判定は、この日より前の分は数えない(機能の追加日)
+const PG_TRACK_START = "2026-12-16";
+// 判定の対象外(打合せ予定・着工日は目印の日付のため)
+const PG_SKIP = new Set(["次回打合せ予定","プラン決定後打合せ予定","着工日"]);
+// 前工程のつながり(この工程の前に終わっているべき工程)。変更はここだけでOK
+const PG_DEPS = {
+  "プラン確定":["役所調査"],
+  "平面詳細図作成":["プラン確定"],
+  "電気配線図作成":["プラン確定"],
+  "換気図面":["プラン確定"],
+  "照明プラン":["プラン確定"],
+  "構造検討":["プラン確定"],
+  "構造チェック・修正":["構造検討"],
+  "基礎計算":["構造検討"],
+  "長期申請前準備（外注）":["プラン確定"],
+  "長期第三者検査機関チェック":["長期申請前準備（外注）","構造チェック・修正"],
+  "確認申請準備":["平面詳細図作成","構造チェック・修正"],
+  "確認申請":["確認申請準備"],
+  "長期行政提出":["長期第三者検査機関チェック"],
+  "地盤調査・地盤報告書":["地盤調査予約"]
+};
+const PG_APPLY_RE = /申請|検査機関|補正|行政提出|適判|許可|届出|審査/;
+const PG_STATUS_UPPER = {"進行中（0-30％）":30,"進行中（30-70％）":70,"進行中（70-100％）":100,"確認待ち":100};
+const PG_LEVEL_RANK = {late:0, risk:1, warn:2, info:3, ok:4};
+let pgFilter = "";   // "" | late | risk | slip | stale
+let pgPerson = "";
+
+function pgTodayYMD(){
+  const d = new Date();
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function pgMD(ymd){ const d = parseYMD(ymd); return d ? (d.getMonth()+1)+"/"+d.getDate() : ""; }
+
+// タスクの変更を記録(当初予定・予定変更回数・最終更新日・完了日)
+function trackTaskChange(t, field, oldVal, newVal){
+  if(!t || (oldVal||"")===(newVal||"")) return;
+  const today = pgTodayYMD();
+  t.touched = today;
+  if(field==="complete"){
+    if(!t.plan0) t.plan0 = oldVal || newVal || "";
+    if(oldVal && newVal && newVal > oldVal) t.slips = (t.slips||0) + 1;
+  }
+  if(field==="status"){
+    if(newVal==="完了") t.doneAt = today;
+    else if(oldVal==="完了") delete t.doneAt;
+  }
+}
+
+function pgOwner(p, t){
+  const raw = (t.assignee && t.assignee.trim()) || (PG_APPLY_RE.test(t.name||"") && p.applicationStaff) || p.designStaff1 || "";
+  return stripSpaces(raw) || "(担当未設定)";
+}
+
+// 1つの工程を判定。対象外は null
+function judgeTask(p, t){
+  if(isProjectDone(p) || !t || t.status==="完了" || t.status==="保留" || PG_SKIP.has(t.name)) return null;
+  const today = parseYMD(pgTodayYMD());
+  const due = parseYMD(t.complete), start = parseYMD(t.start);
+  const flags = [];
+  let level = "ok";
+  const up = (lv)=>{ if(PG_LEVEL_RANK[lv] < PG_LEVEL_RANK[level]) level = lv; };
+
+  const late = !!(due && due < today);
+  if(late){ flags.push({k:"late", txt:`期限切れ(${daysBetween(due,today)}日)`}); up("late"); }
+
+  // 前工程
+  const preds = (PG_DEPS[t.name]||[]).map(n=>p.tasks.find(x=>x.name===n)).filter(x=>x && x.status!=="完了" && x.status!=="保留");
+  if(preds.length && due && !late){
+    const left = daysBetween(today, due);
+    const after = preds.filter(x=>x.complete && x.complete > t.complete);
+    if(after.length){
+      flags.push({k:"risk", txt:`前工程「${after.map(x=>x.name).join("・")}」の予定(${after.map(x=>pgMD(x.complete)).join("・")})がこの工程より後`}); up("risk");
+    }else if(left <= 14){
+      flags.push({k:"risk", txt:`あと${left}日で、前工程「${preds.map(x=>x.name).join("・")}」が未完了`}); up("risk");
+    }
+  }
+
+  // 着手・進み具合
+  if(!late && start && start < today){
+    if(t.status==="未着手" || !t.status){
+      flags.push({k:"warn", txt:`着手予定(${pgMD(t.start)})を過ぎても未着手`}); up("warn");
+    }else if(due && due > start && PG_STATUS_UPPER[t.status]!=null){
+      const ratio = (today - start) / (due - start);
+      const upper = PG_STATUS_UPPER[t.status];
+      if(ratio >= 0.5 && ratio*100 >= upper + 20){
+        flags.push({k:"warn", txt:`期間の${Math.round(ratio*100)}%が経過、進み具合は${t.status.replace("進行中","").replace(/[（）]/g,"")}まで`}); up("warn");
+      }
+    }
+  }
+
+  // 未更新
+  if(t.status && (t.status.indexOf("進行中")===0 || t.status==="確認待ち")){
+    const last = parseYMD(t.touched && t.touched > PG_TRACK_START ? t.touched : PG_TRACK_START);
+    const d = last ? daysBetween(last, today) : 0;
+    if(d >= 7){ flags.push({k:"stale", txt:`${d}日間 更新なし`}); up("info"); }
+  }
+
+  // 予定変更
+  if((t.slips||0) >= 2){
+    const p0 = parseYMD(t.plan0);
+    const shift = (p0 && due) ? daysBetween(p0, due) : null;
+    flags.push({k:"slip", txt:`${t.slips}回`+(shift!=null?`(当初${pgMD(t.plan0)}から${shift>=0?"+":""}${shift}日)`:"")}); up("info");
+  }
+  return {level, flags};
+}
+
+function pgCollect(){
+  const rows = [];
+  state.projects.forEach(p=>{
+    if(isProjectDone(p)) return;
+    (p.tasks||[]).forEach(t=>{
+      const j = judgeTask(p, t);
+      if(j) rows.push({p, t, j, owner:pgOwner(p,t), due:parseYMD(t.complete)});
+    });
+  });
+  return rows;
+}
+
+function pgBadge(k, txt){ return `<span class="pg-b ${k}">${escapeHtml(txt)}</span>`; }
+const PG_KIND_LABEL = {late:"遅れ", risk:"危険", warn:"注意", slip:"予定変更", stale:"未更新"};
+
+function pgRowHtml(r){
+  const p0 = r.t.plan0 && r.t.plan0!==r.t.complete ? `<br><small style="color:var(--text-muted)">当初 ${pgMD(r.t.plan0)}</small>` : "";
+  const judge = r.j.flags.length
+    ? r.j.flags.map(f=>pgBadge(f.k, PG_KIND_LABEL[f.k])+`<span style="font-size:12px">${escapeHtml(f.txt)}</span>`).join("<br>")
+    : pgBadge("ok","順調");
+  return `<tr class="jump" data-pg-project="${r.p.id}" data-pg-task="${r.t.id}" title="クリックで案件の工程表を開く">
+    <td>${escapeHtml(r.p.name||"(案件名未設定)")}</td>
+    <td>${escapeHtml(r.t.name)}</td>
+    <td>${escapeHtml(r.owner)}</td>
+    <td style="white-space:nowrap">${r.t.complete?pgMD(r.t.complete):'<span style="color:var(--text-muted)">未入力</span>'}${p0}</td>
+    <td style="font-size:12px">${escapeHtml(r.t.status||"未着手")}</td>
+    <td>${judge}</td></tr>`;
+}
+function pgTable(rows){
+  return `<table class="pg-table"><colgroup><col style="width:15%"><col style="width:17%"><col style="width:10%"><col style="width:10%"><col style="width:12%"><col></colgroup>
+    <tr><th>案件</th><th>工程</th><th>担当</th><th>予定</th><th>状態</th><th>判定と理由</th></tr>${rows.map(pgRowHtml).join("")}</table>`;
+}
+
+function renderProgressView(){
+  const all = pgCollect();
+  const has = (r,k)=>r.j.flags.some(f=>f.k===k);
+  const isRisk = r=>r.j.level==="risk" || r.j.level==="warn";
+  const counts = {
+    late: all.filter(r=>r.j.level==="late").length,
+    risk: all.filter(isRisk).length,
+    slip: all.filter(r=>has(r,"slip")).length,
+    stale: all.filter(r=>has(r,"stale")).length
+  };
+  const people = Array.from(new Set(all.filter(r=>r.j.flags.length || r.due).map(r=>r.owner))).sort((a,b)=>a.localeCompare(b,"ja"));
+  if(pgPerson && !people.includes(pgPerson)) pgPerson = "";
+  const byPerson = pgPerson ? all.filter(r=>r.owner===pgPerson) : all;
+
+  const match = r=>{
+    if(!r.j.flags.length) return false;
+    if(pgFilter==="late") return r.j.level==="late";
+    if(pgFilter==="risk") return isRisk(r);
+    if(pgFilter==="slip") return has(r,"slip");
+    if(pgFilter==="stale") return has(r,"stale");
+    return true;
+  };
+  const sortFn = (a,b)=> (PG_LEVEL_RANK[a.j.level]-PG_LEVEL_RANK[b.j.level]) || ((a.due?a.due.getTime():9e15)-(b.due?b.due.getTime():9e15));
+  const issues = byPerson.filter(match).sort(sortFn);
+  const today = parseYMD(pgTodayYMD());
+  const soon = byPerson.filter(r=>!r.j.flags.length && r.due && daysBetween(today, r.due) <= 14).sort(sortFn);
+
+  const card = (k, label, cls)=>`<button class="pg-card ${cls} ${pgFilter===k?'on':''}" data-pg-filter="${k}"><div class="l">${label}</div><div class="n">${counts[k]}</div></button>`;
+
+  // 担当者別
+  const stat = new Map();
+  all.forEach(r=>{
+    if(!stat.has(r.owner)) stat.set(r.owner,{late:0,risk:0,info:0,ok:0});
+    const s = stat.get(r.owner);
+    if(r.j.level==="late") s.late++;
+    else if(isRisk(r)) s.risk++;
+    else if(r.j.flags.length) s.info++;
+    else if(r.due && daysBetween(today, r.due) <= 30) s.ok++;
+  });
+  const statRows = Array.from(stat.entries()).filter(([,s])=>s.late+s.risk+s.info+s.ok>0).sort((a,b)=>(b[1].late*100+b[1].risk*10+b[1].info)-(a[1].late*100+a[1].risk*10+a[1].info));
+  const max = Math.max(1, ...statRows.map(([,s])=>s.late+s.risk+s.info+s.ok));
+  const w = n=>(n/max*100).toFixed(1)+"%";
+  const bars = statRows.length ? statRows.map(([name,s])=>`<span>${escapeHtml(name)}</span>
+    <div class="pg-bar"><span style="width:${w(s.late)};background:var(--danger)"></span><span style="width:${w(s.risk)};background:#D9A441"></span><span style="width:${w(s.info)};background:var(--status-not-started)"></span><span style="width:${w(s.ok)};background:var(--status-done)"></span></div>
+    <span style="color:var(--text-muted)">遅${s.late}・危注${s.risk}・他${s.info}・順${s.ok}</span>`).join("") : '<span style="grid-column:1/-1;color:var(--text-muted)">対象の工程はありません</span>';
+
+  return `
+    <div class="section-label" style="margin-top:0;"><span class="num">部</span><span class="txt">部の進捗(進行中の全案件)</span><span class="count">${pgTodayYMD().replace(/-/g,"/")} 時点</span></div>
+    <div class="pg-cards">
+      ${card("late","遅れ(期限切れ)","late")}
+      ${card("risk","危険・注意(間に合わない見込み)","risk")}
+      ${card("slip","予定変更2回以上","")}
+      ${card("stale","7日以上 更新なし","")}
+    </div>
+    <div class="pg-filter"><button class="ghost ${!pgPerson?'on':''}" data-pg-person="">全員</button>${people.map(n=>`<button class="ghost ${pgPerson===n?'on':''}" data-pg-person="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("")}</div>
+    <div class="section-label"><span class="num">01</span><span class="txt">要対応${pgFilter?"("+({late:"遅れ",risk:"危険・注意",slip:"予定変更2回以上",stale:"更新なし"})[pgFilter]+")":""}</span><span class="count">${issues.length}件</span></div>
+    ${issues.length ? pgTable(issues) : '<p class="pg-note" style="margin:0 0 18px">該当する工程はありません。</p>'}
+    ${pgFilter ? "" : `<div class="section-label"><span class="num">02</span><span class="txt">2週間以内の期限(問題なし)</span><span class="count">${soon.length}件</span></div>
+    ${soon.length ? pgTable(soon) : '<p class="pg-note" style="margin:0 0 18px">該当する工程はありません。</p>'}`}
+    <div class="section-label"><span class="num">03</span><span class="txt">担当者別</span></div>
+    <div class="pg-bars">${bars}</div>
+    <p class="pg-note" style="margin-top:8px">赤=遅れ/黄=危険・注意/灰=予定変更・更新なし/緑=30日以内の期限で順調。担当は工程の担当、空欄なら申請系は申請担当、それ以外は設計担当1。行をクリックすると案件の工程表を開きます。</p>`;
+}
+
+function bindProgressEvents(main){
+  main.querySelectorAll("[data-pg-filter]").forEach(b=>b.addEventListener("click",()=>{ pgFilter = pgFilter===b.dataset.pgFilter ? "" : b.dataset.pgFilter; renderAll(); }));
+  main.querySelectorAll("[data-pg-person]").forEach(b=>b.addEventListener("click",()=>{ pgPerson = b.dataset.pgPerson; renderAll(); }));
+  main.querySelectorAll("tr[data-pg-project]").forEach(tr=>tr.addEventListener("click",()=>{
+    const p = findProject(tr.dataset.pgProject);
+    if(!p) return;
+    if(!p.period){ alert("この案件は「期」が未設定のため開けません。案件の編集で期を入れてください。"); return; }
+    activeTab = "period:"+p.period;
+    periodStaffFilter = "";
+    periodStaffFilterPeriod = p.period;
+    periodSubView = "schedule";
+    openProjectIds.add(p.id);
+    renderAll();
+    window.scrollTo({top:0});
+    setTimeout(()=>jumpToTaskRow(tr.dataset.pgTask), 120);
+  }));
+}
+
+// 案件の工程表の行に出す印(期限切れは既存の⚠で表示)
+function taskJudgeIcon(p, t){
+  const j = judgeTask(p, t);
+  if(!j) return "";
+  const fl = j.flags.filter(f=>f.k!=="late");
+  if(!fl.length) return "";
+  const color = fl.some(f=>f.k==="risk"||f.k==="warn") ? "#C08A2A" : "var(--status-not-started)";
+  return `<span class="task-judge" style="color:${color}" title="${escapeHtml(fl.map(f=>PG_KIND_LABEL[f.k]+":"+f.txt).join("\n"))}">●</span>`;
+}
+
+
 /* ===================== レンダリング ===================== */
 function renderAll(){
   renderTabs();
@@ -1435,12 +1693,12 @@ function renderTabs(){
   const bar = document.getElementById("tabBar");
   const periods = allPeriods();
   // 初回表示や無効なタブの場合は、今日の日付が含まれる期をデフォルトにする(無ければ先頭の期)
-  const validTabs = new Set(["summary", ...periods.map(p=>"period:"+p)]);
+  const validTabs = new Set(["progress","summary", ...periods.map(p=>"period:"+p)]);
   if(!validTabs.has(activeTab) && periods.length){
     const current = periods.find(periodContainsToday);
     activeTab = "period:"+(current || periods[0]);
   }
-  let html = "";
+  let html = `<button class="tab ${activeTab==='progress'?'active':''}" data-tab="progress">部の進捗</button>`;
   periods.forEach(period=>{
     const key = "period:"+period;
     html += `<button class="tab ${activeTab===key?'active':''}" data-tab="${escapeHtml(key)}">${escapeHtml(period)}</button>`;
@@ -1456,6 +1714,7 @@ function renderMain(){
   const main = document.getElementById("mainArea");
   if(activeTab === "overview"){ main.innerHTML = renderOverview(); bindOverviewEvents(); return; }
   if(activeTab === "summary"){ main.innerHTML = renderSummaryView(); return; }
+  if(activeTab === "progress"){ main.innerHTML = renderProgressView(); bindProgressEvents(main); return; }
   if(activeTab.startsWith("period:")){ main.innerHTML = renderPeriodView(activeTab.slice(7)); bindOverviewEvents(); return; }
   if(activeTab.startsWith("staff:")){ main.innerHTML = renderStaffView(activeTab.slice(6)); bindStaffEvents(); return; }
 }
@@ -1981,7 +2240,7 @@ function renderTaskRow(p, t){
       <td><input type="text" value="${escapeHtml(t.notes)}" data-field="notes" style="min-width:180px;"></td>
       <td class="date-td"><div class="date-cell"><input type="text" class="date-md-input" value="${monthDayDisplay(t.start)}" data-field="start" data-full="${escapeHtml(t.start)}" placeholder="月/日"><button type="button" class="cal-btn" data-cal-field="start" data-cal-task="${t.id}" data-cal-project="${p.id}" title="カレンダーから選択">📅</button></div></td>
       <td class="date-td"><div class="date-cell"><input type="text" class="date-md-input ${overdue?'overdue-input':''}" value="${monthDayDisplay(t.complete)}" data-field="complete" data-full="${escapeHtml(t.complete)}" placeholder="月/日" title="${overdue?'完了予定日を過ぎています':''}"><button type="button" class="cal-btn" data-cal-field="complete" data-cal-task="${t.id}" data-cal-project="${p.id}" title="カレンダーから選択">📅</button></div></td>
-      <td class="task-row-actions">${overdue?'<span class="overdue-flag" title="期限切れ">⚠</span>':''}<button class="icon" data-del-task="${t.id}" data-project="${p.id}" title="削除">✕</button></td>
+      <td class="task-row-actions">${taskJudgeIcon(p,t)}${overdue?'<span class="overdue-flag" title="期限切れ">⚠</span>':''}<button class="icon" data-del-task="${t.id}" data-project="${p.id}" title="削除">✕</button></td>
     </tr>`;
 }
 
@@ -2155,6 +2414,7 @@ function bindTaskTableEditEvents(main){
       if(!t) return;
       const field = btn.dataset.calField;
       openDatePicker(t[field], (val)=>{
+        trackTaskChange(t, field, t[field], val);
         t[field] = val;
         markDirty(p.id);
         renderAll();
@@ -2223,9 +2483,11 @@ function bindTaskTableEditEvents(main){
             inp.value = monthDayDisplay(t[inp.dataset.field]);
             return;
           }
+          trackTaskChange(t, inp.dataset.field, t[inp.dataset.field], parsed);
           t[inp.dataset.field] = parsed;
           inp.dataset.full = parsed;
         }else{
+          trackTaskChange(t, inp.dataset.field, t[inp.dataset.field], inp.value);
           t[inp.dataset.field] = inp.value;
         }
         markDirty(p.id);
