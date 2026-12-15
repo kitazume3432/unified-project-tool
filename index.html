@@ -1487,20 +1487,45 @@ function trackTaskChange(t, field, oldVal, newVal){
   }
 }
 
-function pgNorm(s){ return stripSpaces(String(s||"").normalize("NFKC")); }
-// 部のスタッフ(設計担当1・2に登録されている人)。業者・役所などはここに入らない
+// 名前の表記ゆれをそろえる(全角/半角・スペース・﨑/崎・髙/高)
+function pgNorm(s){ return stripSpaces(String(s||"").normalize("NFKC")).replace(/﨑/g,"崎").replace(/髙/g,"高"); }
+// 社内の人(担当者の候補・案件の各担当)。「依頼先へ移す」の判定に使う
+const PG_STAFF_FIXED = ["北爪俊之","星野武由","細野静恵","山﨑恵美","島田亜美","宮田峻誠","関彩香","髙橋涼子","関敏孝","小林豊","高井貴信","小林克雄","大塚将太","井上玲央","齋綾司"];
 let pgStaffSet = new Set();
 function pgBuildStaffSet(){
-  pgStaffSet = new Set();
-  state.projects.forEach(p=>{ [p.designStaff1, p.designStaff2].forEach(n=>{ const k = pgNorm(n); if(k) pgStaffSet.add(k); }); });
+  pgStaffSet = new Set(PG_STAFF_FIXED.map(pgNorm));
+  state.projects.forEach(p=>{
+    const keys = p.officeType==="sei" ? ["applicationStaff","constructionManageStaff"] : ["designStaff1","designStaff2","applicationStaff","constructionManageStaff"];
+    keys.forEach(k=>{ const n = pgNorm(p[k]); if(n) pgStaffSet.add(n); });
+  });
 }
-// 担当(部のスタッフ)と、工程の担当が外部の場合はその名前
+// 担当は工程の「担当者」。未入力なら設計担当1を表示(その旨を添える)
 function pgOwner(p, t){
   const a = pgNorm(t.assignee);
-  if(a && pgStaffSet.has(a)) return {owner:a, ext:""};
-  const app = pgNorm(p.applicationStaff);
-  const owner = (PG_APPLY_RE.test(t.name||"") && pgStaffSet.has(app) && app) || pgNorm(p.designStaff1) || pgNorm(p.designStaff2) || "(担当未設定)";
-  return {owner, ext:a};
+  if(a) return {owner:a, ext:pgNorm(t.vendor) ? String(t.vendor).trim() : "", fallback:false};
+  return {owner:pgNorm(p.designStaff1) || "(担当未入力)", ext:t.vendor ? String(t.vendor).trim() : "", fallback:true};
+}
+// 担当者欄に入っている社外の名前(業者・役所など)
+function pgMisplaced(){
+  pgBuildStaffSet();
+  const list = [];
+  state.projects.forEach(p=>(p.tasks||[]).forEach(t=>{ const a = pgNorm(t.assignee); if(a && !pgStaffSet.has(a)) list.push({p,t}); }));
+  return list;
+}
+function pgMoveToVendor(){
+  const list = pgMisplaced();
+  if(!list.length) return;
+  const names = Array.from(new Set(list.map(x=>x.t.assignee.trim())));
+  if(!confirm(`担当者欄に入っている次の${names.length}件の名前を「依頼先」へ移します(${list.length}工程)。\n社内の人が混ざっていたら「キャンセル」して教えてください。\n\n${names.join("、")}`)) return;
+  const touched = new Set();
+  list.forEach(({p,t})=>{
+    const v = t.assignee.trim();
+    t.vendor = t.vendor && t.vendor.trim() ? (t.vendor.trim()+"・"+v) : v;
+    t.assignee = "";
+    touched.add(p.id);
+  });
+  touched.forEach(id=>markDirty(id));
+  renderAll();
 }
 
 // 1つの工程を判定。対象外は null
@@ -1563,7 +1588,7 @@ function pgCollect(){
     if(isProjectDone(p)) return;
     (p.tasks||[]).forEach(t=>{
       const j = judgeTask(p, t);
-      if(j){ const o = pgOwner(p,t); rows.push({p, t, j, owner:o.owner, ext:o.ext, due:parseYMD(t.complete)}); }
+      if(j){ const o = pgOwner(p,t); rows.push({p, t, j, owner:o.owner, ext:o.ext, fallback:o.fallback, due:parseYMD(t.complete)}); }
     });
   });
   return rows;
@@ -1580,14 +1605,15 @@ function pgRowHtml(r){
   return `<tr class="jump" data-pg-project="${r.p.id}" data-pg-task="${r.t.id}" title="クリックで案件の工程表を開く">
     <td>${escapeHtml(r.p.name||"(案件名未設定)")}${r.p.period?"":'<br><small style="color:var(--danger)">期が未設定</small>'}</td>
     <td>${escapeHtml(r.t.name)}</td>
-    <td>${escapeHtml(r.owner)}${r.ext?`<br><small style="color:var(--text-muted)">依頼先:${escapeHtml(r.ext)}</small>`:""}</td>
+    <td>${escapeHtml(r.owner)}${r.fallback?'<br><small style="color:var(--text-muted)">担当者未入力(設計担当1)</small>':""}</td>
+    <td style="font-size:12px">${escapeHtml(r.ext||"")}</td>
     <td style="white-space:nowrap">${r.t.complete?pgMD(r.t.complete):'<span style="color:var(--text-muted)">未入力</span>'}${p0}</td>
     <td style="font-size:12px">${escapeHtml(r.t.status||"未着手")}</td>
     <td>${judge}</td></tr>`;
 }
 function pgTable(rows){
-  return `<table class="pg-table"><colgroup><col style="width:15%"><col style="width:17%"><col style="width:10%"><col style="width:10%"><col style="width:12%"><col></colgroup>
-    <tr><th>案件</th><th>工程</th><th>担当</th><th>予定</th><th>状態</th><th>判定と理由</th></tr>${rows.map(pgRowHtml).join("")}</table>`;
+  return `<table class="pg-table"><colgroup><col style="width:13%"><col style="width:15%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:11%"><col></colgroup>
+    <tr><th>案件</th><th>工程</th><th>担当</th><th>依頼先</th><th>予定</th><th>状態</th><th>判定と理由</th></tr>${rows.map(pgRowHtml).join("")}</table>`;
 }
 
 function renderProgressView(){
@@ -1644,6 +1670,7 @@ function renderProgressView(){
       ${card("slip","予定変更2回以上","")}
       ${card("stale","7日以上 更新なし","")}
     </div>
+    ${(()=>{ const m = pgMisplaced(); return m.length ? `<div class="pg-note" style="margin:0 0 12px;padding:10px 12px;background:var(--white);border:1px solid var(--line);color:var(--charcoal)">担当者欄に業者・役所などの名前が入っている工程が${m.length}件あります(${escapeHtml(Array.from(new Set(m.map(x=>x.t.assignee.trim()))).slice(0,8).join("、"))}${new Set(m.map(x=>x.t.assignee.trim())).size>8?" ほか":""})。 <button class="ghost" data-pg-move style="font-size:12px;padding:3px 10px;margin-left:6px">依頼先へ移す</button></div>` : ""; })()}
     <div class="pg-filter"><button class="ghost ${!pgPerson?'on':''}" data-pg-person="">全員</button>${people.map(n=>`<button class="ghost ${pgPerson===n?'on':''}" data-pg-person="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("")}</div>
     <div class="section-label"><span class="num">01</span><span class="txt">要対応${pgFilter?"("+({late:"遅れ",risk:"危険・注意",slip:"予定変更2回以上",stale:"更新なし"})[pgFilter]+")":""}</span><span class="count">${issues.length}件</span></div>
     ${issues.length ? pgTable(issues) : '<p class="pg-note" style="margin:0 0 18px">該当する工程はありません。</p>'}
@@ -1651,11 +1678,12 @@ function renderProgressView(){
     ${soon.length ? pgTable(soon) : '<p class="pg-note" style="margin:0 0 18px">該当する工程はありません。</p>'}`}
     <div class="section-label"><span class="num">03</span><span class="txt">担当者別</span></div>
     <div class="pg-bars">${bars}</div>
-    <p class="pg-note" style="margin-top:8px">赤=遅れ/黄=危険・注意/灰=予定変更・更新なし/緑=30日以内の期限で順調。担当は部のスタッフ(設計担当1・2に登録の人)で集計し、工程の担当が業者・役所などの場合は「依頼先」として表示、責任者は申請系なら申請担当、それ以外は設計担当1です。行をクリックすると案件の工程表を開きます(期が未設定の案件は編集画面が開きます)。</p>`;
+    <p class="pg-note" style="margin-top:8px">赤=遅れ/黄=危険・注意/灰=予定変更・更新なし/緑=30日以内の期限で順調。担当は工程の「担当者」で、未入力の工程は設計担当1の分として数えます。行をクリックすると案件の工程表を開きます(期が未設定の案件は編集画面が開きます)。</p>`;
 }
 
 function bindProgressEvents(main){
   main.querySelectorAll("[data-pg-filter]").forEach(b=>b.addEventListener("click",()=>{ pgFilter = pgFilter===b.dataset.pgFilter ? "" : b.dataset.pgFilter; renderAll(); }));
+  main.querySelectorAll("[data-pg-move]").forEach(b=>b.addEventListener("click", pgMoveToVendor));
   main.querySelectorAll("[data-pg-person]").forEach(b=>b.addEventListener("click",()=>{ pgPerson = b.dataset.pgPerson; renderAll(); }));
   main.querySelectorAll("tr[data-pg-project]").forEach(tr=>tr.addEventListener("click",()=>{
     const p = findProject(tr.dataset.pgProject);
@@ -2244,6 +2272,7 @@ function renderTaskRow(p, t){
       <td class="drag-handle-cell"><span class="drag-handle" draggable="true" data-drag-task="${t.id}" data-drag-project="${p.id}" title="ドラッグして並び替え">⠿</span></td>
       <td><input type="text" value="${escapeHtml(t.name)}" data-field="name" style="min-width:130px;"></td>
       <td><input type="text" value="${escapeHtml(t.assignee)}" data-field="assignee" list="taskAssigneeList" style="width:90px;"></td>
+      <td><input type="text" value="${escapeHtml(t.vendor)}" data-field="vendor" list="taskVendorList" style="width:100px;" placeholder="業者・役所など"></td>
       <td>
         <select data-field="status">
           ${(STATUS_OPTIONS.includes(t.status)||!t.status ? STATUS_OPTIONS : [t.status, ...STATUS_OPTIONS]).map(s=>`<option value="${escapeHtml(s)}" ${t.status===s?'selected':''}>${escapeHtml(s)}</option>`).join("")}
@@ -2266,13 +2295,13 @@ function renderTaskTable(p, taskList){
   const doneOpen = expandedDoneTasks.has(p.id);
   const doneToggleRow = done.length===0 ? "" : `
     <tr class="done-toggle-row" data-toggle-done-tasks="${p.id}" style="cursor:pointer;">
-      <td colspan="8">完了済みタスク ${done.length}件 ${doneOpen?"▲":"▼"}</td>
+      <td colspan="9">完了済みタスク ${done.length}件 ${doneOpen?"▲":"▼"}</td>
     </tr>`;
   const doneRows = doneOpen ? done.map(t=>renderTaskRow(p,t)).join("") : "";
   return `
   <table class="task-table">
     <thead><tr>
-      <th></th><th>タスク</th><th>担当者</th><th>状況</th><th>備考</th><th>着手</th><th>完了</th><th></th>
+      <th></th><th>タスク</th><th>担当者</th><th>依頼先</th><th>状況</th><th>備考</th><th>着手</th><th>完了</th><th></th>
     </tr></thead>
     <tbody>${activeRows}${doneToggleRow}${doneRows}</tbody>
   </table>`;
@@ -2537,6 +2566,10 @@ function ensureStaffDatalist(){
   ensureFixedDatalist("applicationStaffList", ["細野静恵","宮田峻誠"]);
   ensureFixedDatalist("constructionStaffList", ["小林豊","高井貴信","小林克雄","大塚将太","井上玲央","齋綾司"]);
   ensureFixedDatalist("taskAssigneeList", ["北爪俊之","星野武由","細野静恵","山﨑恵美","島田亜美","宮田峻誠","関彩香","髙橋涼子","関敏孝"]);
+  // 依頼先: データに入っている依頼先(業者・役所など)
+  const vendorNames = new Set();
+  state.projects.forEach(p=>(p.tasks||[]).forEach(t=>{ if(t.vendor) String(t.vendor).split("・").forEach(v=>{ if(v.trim()) vendorNames.add(v.trim()); }); }));
+  ensureFixedDatalist("taskVendorList", Array.from(vendorNames).sort((a,b)=>a.localeCompare(b,"ja")));
 
   // 設計事務所名: 固定の初期リスト + 既存データにある事務所名(データが空でも候補が出るように固定分を必ず含める)
   const KNOWN_OFFICES = ["アトリエN","デザイン工房光","尾関設計","福島設計","磯貝設計","深山知子建築設計事務所"];
