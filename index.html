@@ -1487,9 +1487,20 @@ function trackTaskChange(t, field, oldVal, newVal){
   }
 }
 
+function pgNorm(s){ return stripSpaces(String(s||"").normalize("NFKC")); }
+// 部のスタッフ(設計担当1・2に登録されている人)。業者・役所などはここに入らない
+let pgStaffSet = new Set();
+function pgBuildStaffSet(){
+  pgStaffSet = new Set();
+  state.projects.forEach(p=>{ [p.designStaff1, p.designStaff2].forEach(n=>{ const k = pgNorm(n); if(k) pgStaffSet.add(k); }); });
+}
+// 担当(部のスタッフ)と、工程の担当が外部の場合はその名前
 function pgOwner(p, t){
-  const raw = (t.assignee && t.assignee.trim()) || (PG_APPLY_RE.test(t.name||"") && p.applicationStaff) || p.designStaff1 || "";
-  return stripSpaces(raw) || "(担当未設定)";
+  const a = pgNorm(t.assignee);
+  if(a && pgStaffSet.has(a)) return {owner:a, ext:""};
+  const app = pgNorm(p.applicationStaff);
+  const owner = (PG_APPLY_RE.test(t.name||"") && pgStaffSet.has(app) && app) || pgNorm(p.designStaff1) || pgNorm(p.designStaff2) || "(担当未設定)";
+  return {owner, ext:a};
 }
 
 // 1つの工程を判定。対象外は null
@@ -1546,12 +1557,13 @@ function judgeTask(p, t){
 }
 
 function pgCollect(){
+  pgBuildStaffSet();
   const rows = [];
   state.projects.forEach(p=>{
     if(isProjectDone(p)) return;
     (p.tasks||[]).forEach(t=>{
       const j = judgeTask(p, t);
-      if(j) rows.push({p, t, j, owner:pgOwner(p,t), due:parseYMD(t.complete)});
+      if(j){ const o = pgOwner(p,t); rows.push({p, t, j, owner:o.owner, ext:o.ext, due:parseYMD(t.complete)}); }
     });
   });
   return rows;
@@ -1566,9 +1578,9 @@ function pgRowHtml(r){
     ? r.j.flags.map(f=>pgBadge(f.k, PG_KIND_LABEL[f.k])+`<span style="font-size:12px">${escapeHtml(f.txt)}</span>`).join("<br>")
     : pgBadge("ok","順調");
   return `<tr class="jump" data-pg-project="${r.p.id}" data-pg-task="${r.t.id}" title="クリックで案件の工程表を開く">
-    <td>${escapeHtml(r.p.name||"(案件名未設定)")}</td>
+    <td>${escapeHtml(r.p.name||"(案件名未設定)")}${r.p.period?"":'<br><small style="color:var(--danger)">期が未設定</small>'}</td>
     <td>${escapeHtml(r.t.name)}</td>
-    <td>${escapeHtml(r.owner)}</td>
+    <td>${escapeHtml(r.owner)}${r.ext?`<br><small style="color:var(--text-muted)">依頼先:${escapeHtml(r.ext)}</small>`:""}</td>
     <td style="white-space:nowrap">${r.t.complete?pgMD(r.t.complete):'<span style="color:var(--text-muted)">未入力</span>'}${p0}</td>
     <td style="font-size:12px">${escapeHtml(r.t.status||"未着手")}</td>
     <td>${judge}</td></tr>`;
@@ -1639,7 +1651,7 @@ function renderProgressView(){
     ${soon.length ? pgTable(soon) : '<p class="pg-note" style="margin:0 0 18px">該当する工程はありません。</p>'}`}
     <div class="section-label"><span class="num">03</span><span class="txt">担当者別</span></div>
     <div class="pg-bars">${bars}</div>
-    <p class="pg-note" style="margin-top:8px">赤=遅れ/黄=危険・注意/灰=予定変更・更新なし/緑=30日以内の期限で順調。担当は工程の担当、空欄なら申請系は申請担当、それ以外は設計担当1。行をクリックすると案件の工程表を開きます。</p>`;
+    <p class="pg-note" style="margin-top:8px">赤=遅れ/黄=危険・注意/灰=予定変更・更新なし/緑=30日以内の期限で順調。担当は部のスタッフ(設計担当1・2に登録の人)で集計し、工程の担当が業者・役所などの場合は「依頼先」として表示、責任者は申請系なら申請担当、それ以外は設計担当1です。行をクリックすると案件の工程表を開きます(期が未設定の案件は編集画面が開きます)。</p>`;
 }
 
 function bindProgressEvents(main){
@@ -1648,7 +1660,7 @@ function bindProgressEvents(main){
   main.querySelectorAll("tr[data-pg-project]").forEach(tr=>tr.addEventListener("click",()=>{
     const p = findProject(tr.dataset.pgProject);
     if(!p) return;
-    if(!p.period){ alert("この案件は「期」が未設定のため開けません。案件の編集で期を入れてください。"); return; }
+    if(!p.period){ openProjectModal(p.id); return; } // 期が未設定の案件は編集画面を開く(期を入れると工程表に出ます)
     activeTab = "period:"+p.period;
     periodStaffFilter = "";
     periodStaffFilterPeriod = p.period;
