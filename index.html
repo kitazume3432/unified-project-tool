@@ -2907,5 +2907,8 @@ function init(){
 init();
 })();
 </script>
+<!-- date-empty-fix: 日付欄が空のとき「年/月/日」の表示を出さない(全ツール共通) -->
+<style id="date-empty-fix-css">input.dp-empty:not(:focus){color:transparent!important}input.dp-empty:not(:focus)::-webkit-datetime-edit{color:transparent!important}</style>
+<script id="date-empty-fix">(function(){var S='input[type=date],input[type=month],input[type=datetime-local]';function u(e){var em=!e.value;if(e.classList.contains('dp-empty')!==em)e.classList.toggle('dp-empty',em);}function all(){var l=document.querySelectorAll(S);for(var i=0;i<l.length;i++)u(l[i]);}['input','change','focusin','focusout'].forEach(function(t){document.addEventListener(t,function(ev){var e=ev.target;if(e&&e.matches&&e.matches(S))u(e);},true);});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',all);else all();try{new MutationObserver(all).observe(document.documentElement,{childList:true,subtree:true});}catch(x){}setInterval(all,500);})();</script>
 </body>
 </html>
