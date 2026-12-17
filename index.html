@@ -458,7 +458,7 @@
     main{padding:16px 16px 70px 16px;}
   }
   /* ===== 部の進捗 ===== */
-  .pg-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 16px;}
+  .pg-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:4px 0 16px;}
   .pg-card{border:1px solid var(--line);background:var(--white);border-radius:var(--radius);padding:10px 12px;cursor:pointer;text-align:left;color:var(--charcoal);}
   .pg-card:hover{background:var(--cream-dark);color:var(--charcoal);}
   .pg-card.on{outline:2px solid var(--wood);}
@@ -473,7 +473,7 @@
   table.pg-table td{padding:7px 8px;border-bottom:1px solid var(--cream-dark);vertical-align:top;}
   table.pg-table tr.jump{cursor:pointer;} table.pg-table tr.jump:hover td{background:var(--cream);}
   .pg-b{display:inline-block;font-size:11px;padding:1px 7px;border-radius:3px;margin:0 4px 2px 0;white-space:nowrap;}
-  .pg-b.late{background:#F3DCD5;color:#7E3524;} .pg-b.risk{background:#F6E7C8;color:#6E4F12;}
+  .pg-b.late,.pg-b.promise{background:#F3DCD5;color:#7E3524;} .pg-b.risk{background:#F6E7C8;color:#6E4F12;}
   .pg-b.warn{background:#F6E7C8;color:#6E4F12;} .pg-b.slip{background:#E8E2D6;color:#4F473A;}
   .pg-b.stale{background:#E8E2D6;color:#4F473A;} .pg-b.ok{background:#DDE8DA;color:#3B5A3B;}
   .pg-bars{display:grid;grid-template-columns:110px 1fr 170px;gap:6px 10px;align-items:center;font-size:12px;background:var(--white);border:1px solid var(--line);padding:12px;border-radius:var(--radius);}
@@ -481,6 +481,7 @@
   .pg-bar span{display:block;height:100%;}
   .pg-note{font-size:12px;color:var(--text-muted);margin:-6px 0 14px;}
   .task-judge{font-size:11px;margin-right:4px;cursor:help;}
+  .pg-fix input{font-size:12px;padding:2px 4px;width:118px;}
   @media (max-width:700px){.pg-cards{grid-template-columns:repeat(2,minmax(0,1fr));}}
 </style>
 </head>
@@ -671,14 +672,14 @@ function parseMonthDayInput(text, previousFull, referenceYearSource){
   if(!m) return null; // 不正な形式
   const month = Number(m[1]), day = Number(m[2]);
   if(month<1||month>12||day<1||day>31) return null;
-  let year;
-  if(previousFull){
-    year = Number(previousFull.split("-")[0]);
-  }else if(referenceYearSource){
-    year = Number(String(referenceYearSource).split("-")[0]);
-  }else{
-    year = new Date().getFullYear();
-  }
+  // 年は、基準日(前の日付→着工日→今日)にいちばん近くなる年にする(12/25の次に1/5と入れたら翌年の1/5)
+  const baseStr = previousFull || (referenceYearSource && /^\d{4}-\d{2}-\d{2}$/.test(String(referenceYearSource)) ? String(referenceYearSource) : "");
+  const base = baseStr ? new Date(baseStr+"T00:00:00") : new Date();
+  let year = base.getFullYear(), best = Infinity;
+  [base.getFullYear()-1, base.getFullYear(), base.getFullYear()+1].forEach(y=>{
+    const diff = Math.abs(new Date(y, month-1, day) - base);
+    if(diff < best){ best = diff; year = y; }
+  });
   const mm = String(month).padStart(2,"0");
   const dd = String(day).padStart(2,"0");
   return `${year}-${mm}-${dd}`;
@@ -1494,6 +1495,7 @@ function trackTaskChange(t, field, oldVal, newVal){
   if(!t || (oldVal||"")===(newVal||"")) return;
   const today = pgTodayYMD();
   t.touched = today;
+  t.touchedAt = Date.now();
   if(field==="complete"){
     if(!t.plan0) t.plan0 = oldVal || newVal || "";
     if(oldVal && newVal && newVal > oldVal) t.slips = (t.slips||0) + 1;
@@ -1595,7 +1597,16 @@ function judgeTask(p, t){
     const shift = (p0 && due) ? daysBetween(p0, due) : null;
     flags.push({k:"slip", txt:`${t.slips}回`+(shift!=null?`(当初${pgMD(t.plan0)}から${shift>=0?"+":""}${shift}日)`:"")}); up("info");
   }
-  return {level, flags};
+
+  // 会議で約束した修正予定日(その日までに状態・日付を直したか)
+  let fix = "";
+  if(t.fixBy){
+    // 約束のあとに直していて、期限切れも解消していれば修正済み(状態だけ変えて日付が過ぎたままなら、まだ)
+    if(t.touchedAt && t.fixSetAt && t.touchedAt > t.fixSetAt && !late) fix = "done";
+    else if(parseYMD(t.fixBy) < today){ fix = "over"; flags.push({k:"promise", txt:`${pgMD(t.fixBy)}までに修正の約束 → まだ直っていない`}); up("risk"); }
+    else fix = "pending";
+  }
+  return {level, flags, fix};
 }
 
 function pgCollect(){
@@ -1612,7 +1623,7 @@ function pgCollect(){
 }
 
 function pgBadge(k, txt){ return `<span class="pg-b ${k}">${escapeHtml(txt)}</span>`; }
-const PG_KIND_LABEL = {late:"遅れ", risk:"危険", warn:"注意", slip:"予定変更", stale:"未更新"};
+const PG_KIND_LABEL = {late:"遅れ", risk:"危険", warn:"注意", slip:"予定変更", stale:"未更新", promise:"約束超過"};
 
 function pgRowHtml(r){
   const p0 = r.t.plan0 && r.t.plan0!==r.t.complete ? `<br><small style="color:var(--text-muted)">当初 ${pgMD(r.t.plan0)}</small>` : "";
@@ -1626,11 +1637,15 @@ function pgRowHtml(r){
     <td style="font-size:12px">${escapeHtml(r.ext||"")}</td>
     <td style="white-space:nowrap">${r.t.complete?pgMD(r.t.complete):'<span style="color:var(--text-muted)">未入力</span>'}${p0}</td>
     <td style="font-size:12px">${escapeHtml(r.t.status||"未着手")}</td>
-    <td>${judge}</td></tr>`;
+    <td>${judge}</td>
+    <td class="pg-fix" data-pg-fixcell>${r.t.fixBy?"":""}<input type="date" value="${escapeHtml(r.t.fixBy||"")}" data-pg-fix-project="${r.p.id}" data-pg-fix-task="${r.t.id}" title="会議で決めた、日程を直す期限">${
+      r.j.fix==="done" ? `<div style="font-size:11px;color:var(--status-done)">修正済み(${pgMD(r.t.touched)})</div>`
+      : r.j.fix==="over" ? `<div style="font-size:11px;color:var(--danger)">期限切れ・未修正</div>`
+      : r.j.fix==="pending" ? `<div style="font-size:11px;color:var(--text-muted)">修正待ち</div>` : ""}</td></tr>`;
 }
 function pgTable(rows){
-  return `<table class="pg-table"><colgroup><col style="width:13%"><col style="width:15%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:11%"><col></colgroup>
-    <tr><th>案件</th><th>工程</th><th>担当</th><th>依頼先</th><th>予定</th><th>状態</th><th>判定と理由</th></tr>${rows.map(pgRowHtml).join("")}</table>`;
+  return `<table class="pg-table"><colgroup><col style="width:12%"><col style="width:13%"><col style="width:10%"><col style="width:8%"><col style="width:7%"><col style="width:10%"><col><col style="width:124px"></colgroup>
+    <tr><th>案件</th><th>工程</th><th>担当</th><th>依頼先</th><th>予定</th><th>状態</th><th>判定と理由</th><th>修正の約束日</th></tr>${rows.map(pgRowHtml).join("")}</table>`;
 }
 
 function renderProgressView(){
@@ -1641,13 +1656,16 @@ function renderProgressView(){
     late: all.filter(r=>r.j.level==="late").length,
     risk: all.filter(isRisk).length,
     slip: all.filter(r=>has(r,"slip")).length,
-    stale: all.filter(r=>has(r,"stale")).length
+    stale: all.filter(r=>has(r,"stale")).length,
+    promise: all.filter(r=>r.j.fix==="over" || r.j.fix==="pending").length
   };
+  const promiseOver = all.filter(r=>r.j.fix==="over").length;
   const people = Array.from(new Set(all.filter(r=>r.j.flags.length || r.due).map(r=>r.owner))).sort((a,b)=>a.localeCompare(b,"ja"));
   if(pgPerson && !people.includes(pgPerson)) pgPerson = "";
   const byPerson = pgPerson ? all.filter(r=>r.owner===pgPerson) : all;
 
   const match = r=>{
+    if(pgFilter==="promise") return !!r.t.fixBy; // 修正済みも並べて、会議で確認できるようにする
     if(!r.j.flags.length) return false;
     if(pgFilter==="late") return r.j.level==="late";
     if(pgFilter==="risk") return isRisk(r);
@@ -1686,21 +1704,32 @@ function renderProgressView(){
       ${card("risk","危険・注意(間に合わない見込み)","risk")}
       ${card("slip","予定変更2回以上","")}
       ${card("stale","7日以上 更新なし","")}
+      <button class="pg-card ${promiseOver?'late':''} ${pgFilter==='promise'?'on':''}" data-pg-filter="promise"><div class="l">修正の約束(期限切れ/全体)</div><div class="n">${promiseOver}/${counts.promise}</div></button>
     </div>
     ${(()=>{ const m = pgMisplaced(); return m.length ? `<div class="pg-note" style="margin:0 0 12px;padding:10px 12px;background:var(--white);border:1px solid var(--line);color:var(--charcoal)">担当者欄に業者・役所などの名前が入っている工程が${m.length}件あります(${escapeHtml(Array.from(new Set(m.map(x=>x.t.assignee.trim()))).slice(0,8).join("、"))}${new Set(m.map(x=>x.t.assignee.trim())).size>8?" ほか":""})。 <button class="ghost" data-pg-move style="font-size:12px;padding:3px 10px;margin-left:6px">依頼先へ移す</button></div>` : ""; })()}
     <div class="pg-filter"><button class="ghost ${!pgPerson?'on':''}" data-pg-person="">全員</button>${people.map(n=>`<button class="ghost ${pgPerson===n?'on':''}" data-pg-person="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("")}</div>
-    <div class="section-label"><span class="num">01</span><span class="txt">要対応${pgFilter?"("+({late:"遅れ",risk:"危険・注意",slip:"予定変更2回以上",stale:"更新なし"})[pgFilter]+")":""}</span><span class="count">${issues.length}件</span></div>
+    <div class="section-label"><span class="num">01</span><span class="txt">要対応${pgFilter?"("+({late:"遅れ",risk:"危険・注意",slip:"予定変更2回以上",stale:"更新なし",promise:"修正の約束"})[pgFilter]+")":""}</span><span class="count">${issues.length}件</span></div>
     ${issues.length ? pgTable(issues) : '<p class="pg-note" style="margin:0 0 18px">該当する工程はありません。</p>'}
     ${pgFilter ? "" : `<div class="section-label"><span class="num">02</span><span class="txt">2週間以内の期限(問題なし)</span><span class="count">${soon.length}件</span></div>
     ${soon.length ? pgTable(soon) : '<p class="pg-note" style="margin:0 0 18px">該当する工程はありません。</p>'}`}
     <div class="section-label"><span class="num">03</span><span class="txt">担当者別</span></div>
     <div class="pg-bars">${bars}</div>
-    <p class="pg-note" style="margin-top:8px">赤=遅れ/黄=危険・注意/灰=予定変更・更新なし/緑=30日以内の期限で順調。担当は工程の「担当者」で、未入力の工程は設計担当1の分として数えます。行をクリックすると案件の工程表を開きます(期が未設定の案件は編集画面が開きます)。</p>`;
+    <p class="pg-note" style="margin-top:8px">赤=遅れ/黄=危険・注意/灰=予定変更・更新なし/緑=30日以内の期限で順調。担当は工程の「担当者」で、未入力の工程は設計担当1の分として数えます。「修正の約束日」は会議で決めた日程の直し期限で、入れたあとに担当者が日程を直して期限切れが解消すると「修正済み」、直さないまま日が過ぎると「約束超過」になります。行をクリックすると案件の工程表を開きます(期が未設定の案件は編集画面が開きます)。</p>`;
 }
 
 function bindProgressEvents(main){
   main.querySelectorAll("[data-pg-filter]").forEach(b=>b.addEventListener("click",()=>{ pgFilter = pgFilter===b.dataset.pgFilter ? "" : b.dataset.pgFilter; renderAll(); }));
   main.querySelectorAll("[data-pg-move]").forEach(b=>b.addEventListener("click", pgMoveToVendor));
+  main.querySelectorAll("[data-pg-fixcell]").forEach(td=>td.addEventListener("click", e=>e.stopPropagation()));
+  main.querySelectorAll("input[data-pg-fix-task]").forEach(inp=>inp.addEventListener("change", ()=>{
+    const p = findProject(inp.dataset.pgFixProject);
+    const t = p && p.tasks.find(x=>x.id===inp.dataset.pgFixTask);
+    if(!t) return;
+    if(inp.value){ t.fixBy = inp.value; t.fixSetAt = Date.now(); }
+    else { delete t.fixBy; delete t.fixSetAt; }
+    markDirty(p.id);
+    renderAll();
+  }));
   main.querySelectorAll("[data-pg-person]").forEach(b=>b.addEventListener("click",()=>{ pgPerson = b.dataset.pgPerson; renderAll(); }));
   main.querySelectorAll("tr[data-pg-project]").forEach(tr=>tr.addEventListener("click",()=>{
     const p = findProject(tr.dataset.pgProject);
