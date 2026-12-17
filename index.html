@@ -722,7 +722,7 @@ function loadLocal(){
     const raw = localStorage.getItem(STORAGE_KEY);
     if(raw){
       const parsed = JSON.parse(raw);
-      if(parsed && Array.isArray(parsed.projects)) state = parsed;
+      if(parsed && Array.isArray(parsed.projects)){ state = parsed; state.projects = applyDeletes(state.projects, state.deleted); }
     }else if(INITIAL_SEED_DATA && Array.isArray(INITIAL_SEED_DATA.projects) && INITIAL_SEED_DATA.projects.length){
       // 初回起動時のみ: 設計PJ管理シートから移行した既存案件を初期データとして投入
       state = JSON.parse(JSON.stringify(INITIAL_SEED_DATA));
@@ -810,10 +810,15 @@ async function pullFromRemote(showAlertIfNone){
       // リモートを基準に取り込むが、まだ保存できていない自分の編集(より新しい更新日時を持つ案件)は残す
       const m = mergePulledProjects(state.projects || [], res.data.projects);
       keptLocal = m.keptLocal;
+      const del = mergeDeleted(res.data.deleted, state.deleted);
+      if(Object.keys(del).length !== Object.keys(res.data.deleted||{}).length) keptLocal = true; // 自分の削除をまだ送れていない
+      if(res.data.projects.some(p=>del[p.id])) keptLocal = true; // 削除済みの案件が送り返されていたら、消した状態で保存し直す
+      m.projects = applyDeletes(m.projects, del);
       const localUrl = state.sheetCsvUrl || "", remoteUrl = res.data.sheetCsvUrl || "";
       const urlLocalWins = dirty && localUrl && localUrl !== remoteUrl;
       const urlNow = urlLocalWins ? localUrl : remoteUrl;
       state = Object.assign({}, res.data, {projects: m.projects});
+      if(Object.keys(del).length) state.deleted = del;
       if(urlNow) state.sheetCsvUrl = urlNow; else delete state.sheetCsvUrl;
       if(urlLocalWins) keptLocal = true;
       saveLocal();
@@ -831,6 +836,17 @@ async function pullFromRemote(showAlertIfNone){
     console.error(e);
     setSyncStatus("err", "取得エラー(トークンの有効期限・権限をご確認ください)");
   }
+}
+
+// 削除した案件の記録(他の端末や古い画面から送り返されても復活させない)
+function mergeDeleted(a, b){
+  const out = Object.assign({}, a||{});
+  Object.entries(b||{}).forEach(([id,v])=>{ if(!out[id] || (v && v.at > (out[id].at||0))) out[id] = v; });
+  return out;
+}
+function applyDeletes(projects, deleted){
+  if(!deleted) return projects;
+  return projects.filter(p=>!deleted[p.id]);
 }
 
 // 取得時の統合: リモートを正とし、ローカルに「リモートより新しい未保存の編集」がある案件だけ残す
@@ -878,7 +894,8 @@ async function pushToRemote(isRetryAfterMerge){
     const latest = await githubGetFile();
     if(latest.exists && remoteSha && latest.sha !== remoteSha){
       const remoteProjects = (latest.data && Array.isArray(latest.data.projects)) ? latest.data.projects : [];
-      state.projects = mergeProjectsByUpdatedAt(state.projects, remoteProjects);
+      state.deleted = mergeDeleted(state.deleted, latest.data && latest.data.deleted);
+      state.projects = applyDeletes(mergeProjectsByUpdatedAt(state.projects, remoteProjects), state.deleted);
       remoteSha = latest.sha;
       saveLocal();
       renderAll();
@@ -2707,6 +2724,9 @@ function saveProjectModal(){
 function deleteProjectModal(){
   if(!editingProjectId) return;
   if(!confirm("この案件を削除します。よろしいですか？")) return;
+  const delP = findProject(editingProjectId);
+  state.deleted = state.deleted || {};
+  state.deleted[editingProjectId] = {at:Date.now(), name:(delP&&delP.name)||"", karteId:(delP&&delP.karteId)||""};
   state.projects = state.projects.filter(p=>p.id!==editingProjectId);
   markDirty();
   closeProjectModal();
@@ -2840,13 +2860,16 @@ function init(){
       const res = await githubGetFile();
       if(res.exists && remoteSha && res.sha !== remoteSha){
         const remoteProjects = (res.data && Array.isArray(res.data.projects)) ? res.data.projects : [];
-        state.projects = mergeProjectsByUpdatedAt(state.projects, remoteProjects);
+        state.deleted = mergeDeleted(state.deleted, res.data && res.data.deleted);
+        state.projects = applyDeletes(mergeProjectsByUpdatedAt(state.projects, remoteProjects), state.deleted);
+        const resurrected = remoteProjects.some(p=>state.deleted && state.deleted[p.id]);
         if(res.data && res.data.sheetCsvUrl && !state.sheetCsvUrl) state.sheetCsvUrl = res.data.sheetCsvUrl;
         remoteSha = res.sha;
         saveLocal();
         renderAll();
         ensureSheetSync();
         setSyncStatus("ok", "他の人の更新を自動で反映しました "+new Date().toLocaleTimeString("ja-JP"));
+        if(resurrected){ dirty = true; scheduleAutoSave(); } // 削除済みの案件が送り返されていたら、消した状態で保存し直す
       }
     }catch(e){ /* サイレント */ }
   }, 45000);
